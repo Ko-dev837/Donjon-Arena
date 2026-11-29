@@ -446,14 +446,14 @@ window.G = window.G || {};
     if (ctx.lights.length >= 4) return null;
     o = o || {};
     // v5.1 : lumières plus larges et plus fortes, + flaque de lumière au sol (lisibilité vue de dessus)
-    intensity *= 1.4; dist = (dist || 9) * 1.45;
+    const lk = ctx.P.lightK || 1; intensity *= 1.4 * lk; dist = (dist || 9) * 1.45;
     const L = new T.PointLight(color, intensity, dist, o.decay != null ? Math.min(o.decay, 1.6) : 1.6);
     L.position.set(x, y, z); L.castShadow = false;
     ctx.group.add(L);
     let pool = null;
     const pt = puffTex();
     if (pt && y < 8) {
-      const pm = new T.MeshBasicMaterial({ map: pt, color, transparent: true, opacity: 0.16, blending: T.AdditiveBlending, depthWrite: false });
+      const pm = new T.MeshBasicMaterial({ map: pt, color, transparent: true, opacity: 0.16 * Math.min(1, lk), blending: T.AdditiveBlending, depthWrite: false });
       pool = new T.Mesh(G_FLAT, pm); pool.position.set(x, 0.045, z); pool.scale.set(dist * 0.95, 1, dist * 0.95); pool.renderOrder = 1;
       ctx.group.add(pool); ctx.own(pm);
     }

@@ -345,10 +345,10 @@ window.G = window.G || {};
     ev: [['aurore', "L'aurore boréale", '🌌', 'apparition', "Le ciel s'illumine de vert et de violet au-dessus du lac."], ['prise_du_jour', "La prise du jour", '🐟', 'tresor', "Un seau abandonné plein de poissons… et de pièces."]],
     hint: "La cabane rouge a un plancher qui sonne creux…", sk: ['mur', 'levier'], statue: 'masque',
     th: { amb: 'necropole', bg: 0x070a10, fog: [16, 46], sky: 0xa8c8e8, ground: 0x18202c, sun: 0xe0f0ff, hI: 0.2, sI: 0.17, dark: 0.55, wallH: 3.0, door: 'dalle',
-      P: { wall: 0xb8c8d8, floor: 0x7a98b0, accent: 0x9ae8ff, a: 0xc8e8f8, b: 0x8a3a2a, c: 0x6a5a4a, light: 0xffc080, chan: 0x1a3a5a, pool: 0x1a3a5a, floorLum: 0.22 },
+      P: { wall: 0x8496ac, floor: 0x587890, accent: 0x9ae8ff, a: 0xa8c8e0, b: 0x8a3a2a, c: 0x6a5a4a, light: 0xffb070, chan: 0x1a3a5a, pool: 0x1a3a5a, floorLum: 0.15, lightK: 0.62 },
       lay: ['lac', 'cabanes', 'trous', 'rive'], gen: ['islands', 'grid', 'ring', 'scatter'], feat: 'pool',
       big: ['hut', 'icespike', 'iceblock', 'deadtree', 'brazier'], small: ['snow', 'snow', 'pebbles', 'puddle'], wall: 'ice', light: 'brazier',
-      floor: [['blobs', 30, 0x9ab8d0, 20, 70, 0.5], ['cracks', 18, 0xe8f4ff, 1.5, 0.55], ['blobs', 10, 0x2a4a6a, 15, 40, 0.5], ['vignette', 0.5]],
+      floor: [['blobs', 30, 0x9ab8d0, 20, 70, 0.5], ['cracks', 18, 0xb8d4ec, 1.5, 0.45], ['blobs', 10, 0x2a4a6a, 15, 40, 0.5], ['vignette', 0.5]],
       parts: [[60, 0xffffff, 0.06, 'snow', { op: 0.7 }]] } });
 
   C.finish();
