@@ -42,7 +42,7 @@ window.G = window.G || {};
     ev: [['choeur', "Le chœur céleste", '🎶', 'apparition', "Un chœur de mille voix chante. Tout s'arrête, même les monstres."], ['offrande_divine', "L'offrande divine", '✨', 'tresor', "Un coffre d'or tombe du ciel au bout d'un rayon de lumière."]],
     hint: "Un nuage sous le pont brisé…", sk: ['symbole', 'mur'], statue: 'ange', horror: 0.5,
     th: { amb: 'observatoire', bg: 0x0a0c14, fog: [16, 50], sky: 0xffe8c0, ground: 0x2a2a3a, sun: 0xfff0d0, hI: 0.2, sI: 0.17, dark: 0.45, wallH: 3.6, door: 'grille', pulse: { amp: 0.25, speed: 0.8 },
-      P: { wall: 0xd8d4e0, floor: 0x9a96a8, accent: 0xffd860, a: 0xf0eef8, b: 0xd8b860, c: 0xe0dcec, light: 0xfff0c0 },
+      P: { wall: 0xd8d4e0, floor: 0x9a96a8, accent: 0xffd860, a: 0xf0eef8, b: 0xd8b860, c: 0xe0dcec, light: 0xfff0c0, floorLum: 0.19 },
       lay: ['ile', 'pont', 'portique', 'trone'], gen: ['islands', 'aisle', 'pillars', 'ring'], feat: 'rune', bossSides: 6,
       big: ['column', 'column', 'cloud', 'statue', 'orb'], small: ['feathers', 'feathers', 'shards', 'coins'], wall: 'cloud', light: 'orb', deco: null,
       floor: [['tiles', 7, 0xa8a4b8, 0x9894aa, 0x6a667a, 0.05], ['blobs', 20, 0xffffff, 20, 60, 0.2], ['cracks', 6, 0xffd860, 1, 0.3], ['vignette', 0.4]],

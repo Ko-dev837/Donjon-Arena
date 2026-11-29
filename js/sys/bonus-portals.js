@@ -61,7 +61,7 @@ window.G = window.G || {};
     const [x, z] = freeSpot(run);
     let mesh = null;
     try {
-      mesh = G.VFX && G.VFX.portal ? G.VFX.portal({ x, y: 0, z }, T.color, 0.62) : null;
+      mesh = G.VFX && G.VFX.portal ? G.VFX.portal({ x, y: 0, z }, T.color, 0.9) : null;
       const sc = sceneOf(run); if (mesh && sc) sc.add(mesh);
     } catch (e) { mesh = null; }
     S.cur = { type, x, z, mesh, index, runId: run.id, used: false };
