@@ -484,7 +484,7 @@ window.G = window.G || {};
           const em = nm.emissive ? (nm.emissive.r + nm.emissive.g + nm.emissive.b) * (nm.emissiveIntensity == null ? 1 : nm.emissiveIntensity) : 0;
           const glow = em > 0.6 || (nm.isMeshBasicMaterial && nm.color && nm.color.r + nm.color.g + nm.color.b > 1.6);
           if (glow) { bright++; if (nm.color) nm.color.setHex(0xc8a8ff); if (nm.emissive) { nm.emissive.setHex(SH_EYE); nm.emissiveIntensity = 1.6; } }
-          else { if (nm.color) nm.color.lerp(dark, 0.86); if (nm.emissive) { nm.emissive.setHex(0x1c0b38); nm.emissiveIntensity = 0.4; } }
+          else { if (nm.color) nm.color.lerp(dark, 0.95); if (nm.emissive) { nm.emissive.setHex(0x2a1258); nm.emissiveIntensity = 0.55; } }
         }
         cache.set(mt, nm); return nm;
       };

@@ -205,12 +205,21 @@ window.G = window.G || {};
         else if (fn === 'vignette') K.P2.vignette(g, w, h, a[0]);
       } catch (e) { /* ignore */ }
     });
+    // lisibilité : un sol trop clair est assombri (luminance moyenne visée ≈ 0,27), sinon la salle paraît « délavée »
+    try {
+      const d = g.getImageData(0, 0, w, h).data; let sum = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4 * 97) { sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n++; }
+      const L = n ? sum / n / 255 : 0, target = P.floorLum || 0.27;
+      if (L > target) { g.fillStyle = 'rgba(0,0,0,' + Math.min(0.62, 1 - target / L).toFixed(3) + ')'; g.fillRect(0, 0, w, h); }
+    } catch (e) { /* ignore */ }
   };
+  const lum = (c) => (0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255)) / 255;
   function defineTheme(id, name, T) {
     if (!(G.DungeonThemes && G.DungeonThemes.define)) return;
     G.DungeonThemes.define(id, (K) => {
       const P0 = T.P;
-      const P = Object.assign({ rock: K.shade(P0.wall, -0.1), light: P0.accent, outer: K.shade(P0.floor, -0.6), doorFrame: K.shade(P0.wall, -0.1), doorWood: K.shade(P0.b, -0.1), doorBand: P0.c, doorKey: P0.accent, doorOpen: K.shade(P0.accent, 0.2), secret: K.shade(P0.accent, 0.3), floorC: P0.floor }, P0);
+      const P0w = lum(P0.wall) > 0.5 ? K.shade(P0.wall, -0.3) : P0.wall;   // murs très clairs (nuages, glace) un peu assombris
+      const P = Object.assign({ rock: K.shade(P0.wall, -0.1), light: P0.accent, outer: K.shade(P0.floor, -0.6), doorFrame: K.shade(P0.wall, -0.1), doorWood: K.shade(P0.b, -0.1), doorBand: P0.c, doorKey: P0.accent, doorOpen: K.shade(P0.accent, 0.2), secret: K.shade(P0.accent, 0.3), floorC: P0.floor }, P0, { wall: P0w });
       const pick = (list, ctx) => list[Math.floor(ctx.rnd() * list.length)];
       const t = {
         K, P, T,
@@ -223,7 +232,7 @@ window.G = window.G || {};
       const wallFn = WALL[T.wall] || WALL.brick, lightFn = LIGHT[T.light] || LIGHT.brazier;
       const am = AMB(T.amb || 'mine');
       return {
-        theme: K.TH(name, T.bg, T.fog || [14, 42], T.sky, T.ground, T.sun, T.hI != null ? T.hI : 0.14, T.sI != null ? T.sI : 0.12, T.dark != null ? T.dark : 0.7, am.ambience, am.music, P),
+        theme: K.TH(name, T.bg, T.fog || [14, 42], T.sky, T.ground, T.sun, Math.min(0.13, T.hI != null ? T.hI : 0.13), Math.min(0.11, T.sI != null ? T.sI : 0.11), Math.max(0.62, T.dark != null ? T.dark : 0.7), am.ambience, am.music, P),
         palette: P, layouts: T.lay.slice(), wallH: T.wallH || 3.2, southH: 1.0, doorStyle: T.door || 'dalle', pulse: T.pulse || { amp: 0.25, speed: 1 },
         floor(g, w, h, rnd) { paintFloor(g, w, h, rnd, K, P, T.floor); },
         walls(ctx, side, u0, u1, H) { wallFn(ctx, side, u0, u1, H, K, P, T); },
