@@ -367,7 +367,7 @@ window.G = window.G || {};
     const og = new T.PlaneGeometry(h * 2 + 80, h * 2 + 80); og.rotateX(-HPI);
     const om = def.outerGlow ? new T.MeshBasicMaterial({ color: ctx.P.outer || 0x000000 }) : toon(ctx.P.outer || 0x050505);
     const outer = new T.Mesh(og, om); outer.position.y = -0.06; ctx.group.add(outer); ctx.own(og, om);
-    ctx.outerMat = om;
+    ctx.outerMat = om; ctx.outerMesh = outer;
   }
 
   // ------------------------------------------------------------------ porte nord (styles : bois, grille, dalle, membrane, voile)
@@ -688,7 +688,7 @@ window.G = window.G || {};
     if (ctx.layout === 'secret' || !G.GFX || !G.GFX.outerFog) return;
     const th = ctx.def.theme || {};
     G.GFX.outerFog(ctx.group, ctx.owned, ctx.anims, {
-      half: ctx.half, bg: th.bg, sky: th.hemiSky, color: ctx.def.fogColor, outer: ctx.P.outer, outerMat: ctx.outerMat,
+      half: ctx.half, bg: th.bg, sky: th.hemiSky, color: ctx.def.fogColor, outer: ctx.P.outer, outerMat: ctx.outerMat, outerMesh: ctx.outerMesh,
       glow: !!ctx.def.outerGlow, opacity: ctx.def.fogOpacity, rnd: mulberry32(ctx.seed ^ 0xf06),
     });
   }

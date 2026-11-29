@@ -2317,10 +2317,14 @@ window.G = window.G || {};
     let col = o.color != null ? o.color : mix(bg, sky, 0.36);
     if (o.glow) col = mix(bg, o.outer != null ? o.outer : 0xff4a10, 0.4);
     // sol extérieur : version sombre de la brume (plus de vide noir), les nappes claires dérivent par-dessus
-    else if (o.outerMat && o.outerMat.color && !o.outerMat.map) o.outerMat.color.setHex(mix(mix(o.outer != null ? o.outer : bg, bg, 0.3), col, 0.5));
-    const lite = o.glow ? col : mix(col, sky, 0.22);
+    else if (o.outerMat && o.outerMat.color && !o.outerMat.map) {
+      // sol extérieur non éclairé, couleur exacte : brume sombre (plus de vide), les nappes claires dérivent par-dessus
+      const gc = mix(mix(o.outer != null ? o.outer : bg, bg, 0.6), col, 0.5);
+      if (o.outerMesh) { const bm = new T.MeshBasicMaterial({ color: gc }); o.outerMesh.material = bm; owned.push(bm); }
+      else o.outerMat.color.setHex(mix(bg, gc, 0.6));
+    }
     const N = o.count || 72, geo = new T.PlaneGeometry(1, 1); geo.rotateX(-HPI);
-    const mat = new T.MeshBasicMaterial({ color: lite, map: tex, transparent: true, opacity: o.opacity || 0.55, depthWrite: false, fog: false });
+    const mat = new T.MeshBasicMaterial({ color: 0xffffff, map: tex, transparent: true, opacity: o.opacity || 0.5, depthWrite: false, fog: false });
     const inst = new T.InstancedMesh(geo, mat, N); inst.frustumCulled = false; inst.renderOrder = 2; inst.name = 'outerFog';
     const puffs = [], m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), sc = new T.Vector3(), pos = new T.Vector3();
     for (let i = 0; i < N; i++) {
@@ -2343,6 +2347,10 @@ window.G = window.G || {};
       }
       inst.instanceMatrix.needsUpdate = true;
     };
+    // teintes variées : nappes plus ou moins denses
+    const cc = new T.Color();
+    for (let i = 0; i < N; i++) { cc.setHex(o.glow ? mix(col, 0x000000, 0.4 * rnd()) : mix(col, sky, 0.22 + 0.42 * rnd())); inst.setColorAt(i, cc); }
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     place(0);
     group.add(inst); owned.push(geo, mat);
     anims.push((dt, t) => place(t));
@@ -2389,7 +2397,7 @@ window.G = window.G || {};
     outer.position.y = -0.05; outer.receiveShadow = th !== 'volcan';
     group.add(outer);
     ctx.owned.push(og, omat);
-    try { outerFog(group, ctx.owned, ctx.anims, { half, bg: (THEMES[th] || {}).bg, sky: (THEMES[th] || {}).hemiSky, outer: S.outer, outerMat: omat, glow: th === 'volcan', rnd: mulberry32(seed ^ 0xf06) }); } catch (e) { console.warn('[gfx] brouillard', e); }
+    try { outerFog(group, ctx.owned, ctx.anims, { half, bg: (THEMES[th] || {}).bg, sky: (THEMES[th] || {}).hemiSky, outer: S.outer, outerMat: omat, outerMesh: outer, glow: th === 'volcan', rnd: mulberry32(seed ^ 0xf06) }); } catch (e) { console.warn('[gfx] brouillard', e); }
 
     buildWalls(ctx);
     const door = buildDoor(ctx);
