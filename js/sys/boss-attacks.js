@@ -2166,6 +2166,8 @@ window.G = window.G || {};
     config: { noLines: false },
     attach(boss) { state(boss); registerMech(boss.id); startMech(boss); const ln = boss.def && boss.def.lines; if (ln && ln.intro && !G.BossAttacks.config.noLines && G.UI && G.UI.toast) G.UI.toast('« ' + ln.intro + ' »'); },
     registerGear: registerGearFx, props: PROPS, setArmor,
+    /** fabriques d'attaques paramétrées (pour les contenus additionnels) */
+    factories: { fanLines, barrage, volley, rings, wallAttack, spokes, dashAttack, pushAttack },
     /** lance une attaque par id ; renvoie le handle ou null si native/inconnue */
     start(id, boss, phase) { const d = G.BossAttacks.get(id); if (!d || !d.execute) return null; return d.execute(boss, API(), phase); },
   });

@@ -1070,3 +1070,21 @@ html.is-portrait-blocked body { overflow: hidden; }
 @media (pointer: coarse) { #joy-ghost { display: block; } }
 html.joy-on #joy-ghost, html.joy-known #joy-ghost span { display: none; }
 html.joy-known #joy-ghost::before { animation: none; }
+
+/* ===== Nécromancien : « LÈVE-TOI. » (extraction d'ombre, façon Solo Leveling) ===== */
+#necro-arise{position:fixed;inset:0;z-index:60;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;opacity:0;--ac:#c8a8ff}
+#necro-arise.show{animation:naIn .25s ease-out forwards}
+#necro-arise.hide{animation:naOut .45s ease-in forwards}
+#necro-arise .na-smoke{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,rgba(40,10,80,.0) 0%,rgba(20,6,40,.45) 45%,rgba(4,2,10,.85) 100%)}
+#necro-arise .na-word{position:relative;font-family:var(--ds-font-display,'Cinzel',serif);font-weight:900;font-size:clamp(34px,8vw,92px);letter-spacing:.32em;padding-left:.32em;color:#f2eaff;
+  text-shadow:0 0 12px #8a4aff,0 0 34px #6a2aff,0 0 70px #3a0aa0,0 4px 0 #120626;transform:scale(1.25);animation:naWord 1s cubic-bezier(.2,.9,.3,1) forwards}
+#necro-arise .na-name{position:relative;font-family:var(--ds-font-display,sans-serif);font-weight:800;font-size:clamp(15px,2.6vw,26px);color:var(--ac);text-shadow:0 0 10px rgba(0,0,0,.9),0 0 18px var(--ac);text-align:center;opacity:0;animation:naName .5s .25s ease-out forwards}
+#necro-arise .na-name small{display:block;font-size:.62em;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#d8c8ff;opacity:.85;margin-top:2px}
+#necro-arise.big .na-word{font-size:clamp(40px,10vw,120px)}
+#necro-arise.big .na-smoke{background:radial-gradient(ellipse at 50% 55%,rgba(60,20,120,.15) 0%,rgba(20,6,40,.6) 45%,rgba(2,1,6,.92) 100%)}
+@keyframes naIn{from{opacity:0}to{opacity:1}}
+@keyframes naOut{from{opacity:1}to{opacity:0}}
+@keyframes naWord{0%{transform:scale(1.35);filter:blur(6px);opacity:0}35%{opacity:1;filter:blur(0)}100%{transform:scale(1);opacity:1}}
+@keyframes naName{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (max-height:520px) and (orientation:landscape){#necro-arise .na-word{font-size:clamp(28px,7vh,56px)}#necro-arise.big .na-word{font-size:clamp(34px,10vh,70px)}}
+@media (prefers-reduced-motion:reduce){#necro-arise .na-word,#necro-arise .na-name{animation:none;opacity:1;transform:none;filter:none}}

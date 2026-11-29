@@ -302,7 +302,21 @@ window.G = window.G || {};
       evo: ['Colosse ancestral', 'Titan d\'ombre', 'Titan des limbes', 'Titan sans nom', 'Titan-roi', 'Titan primordial'], w: 0, rare: true },
   };
 
-  function servantName(rec) { const c = CATS[rec.cat]; return c ? c.evo[clamp(rankIdx(rec.rank), 0, 5)] : 'Ombre'; }
+  // ---- Solo Leveling : grades de l'armée des ombres et noms des ombres nommées (boss, certaines élites) ----
+  const GRADES = ['Soldat', 'Soldat d\'élite', 'Chevalier', 'Chevalier d\'élite', 'Commandant', 'Maréchal'];
+  const SHADOW_NAMES = ['Kargal', 'Vesh', 'Morvayne', 'Draugr', 'Ishvar', 'Thorne', 'Belkan', 'Nyxar', 'Corvus', 'Sarrok', 'Valdis', 'Ombrel', 'Kazrak', 'Ferox', 'Malrik', 'Zephis', 'Orkhan', 'Lysandre', 'Grimm', 'Azhar', 'Tarvos', 'Noctis', 'Brann', 'Seris', 'Vorg', 'Ekhis', 'Rhaegar', 'Solenne', 'Hadrak', 'Iskra', 'Varek', 'Mordane'];
+  function gradeOf(rec) { const ri = clamp(rankIdx(rec.rank), 0, 5), g = Math.max(ri, rec.rarity === 'legendaire' ? 2 : rec.rarity === 'rare' ? 1 : 0); return (rec.rarity === 'legendaire' && ri >= 5 ? 'Grand ' : '') + GRADES[g]; }
+  function pickShadowName(profile) {
+    const used = new Set(((profile && profile.army && profile.army.minions) || []).map(m => m.shadowName).filter(Boolean));
+    const free = SHADOW_NAMES.filter(n => !used.has(n)), list = free.length ? free : SHADOW_NAMES;
+    return list[Math.floor(rnd() * list.length)];
+  }
+  function servantName(rec) {
+    const c = CATS[rec.cat];
+    if (rec.shadowName) return rec.shadowName;
+    if (rec.src && rec.origin && c && !c.temp) return 'Ombre · ' + rec.origin;
+    return c ? c.evo[clamp(rankIdx(rec.rank), 0, 5)] : 'Ombre';
+  }
   function servantXpNext(level) { return 30 + 12 * level; }
   function levelCapFor(profile) { const cap = Math.min(5, playerRankIdx(profile) + 1); return cap >= 5 ? SERV_MAX_LEVEL : cap * 10 + 9; }
   function rankForLevel(level) { return Math.min(5, Math.floor(level / 10)); }
@@ -315,6 +329,8 @@ window.G = window.G || {};
     if (ar.minions.length >= ROSTER_MAX) return null;
     const ri = clamp(rankIdx(spec.rank), 0, 5);
     const rec = { uid: newUid(), cat: spec.cat, rarity: spec.rarity || 'commun', rank: RANKS[ri], level: Math.max(1, ri * 10), xp: 0, kills: 0, origin: spec.origin || '', born: Date.now() };
+    if (spec.src) { rec.src = spec.src; rec.srcKind = spec.srcKind || 'enemy'; }
+    if (spec.shadowName) rec.shadowName = spec.shadowName;
     ar.minions.push(rec);
     if (autoActivate && ar.active.length < capOf(profile)) ar.active.push(rec.uid);
     return rec;
@@ -441,6 +457,80 @@ window.G = window.G || {};
     } catch (e) { /* garde le mesh du jeu */ }
   }
 
+  // ---- apparence « Solo Leveling » : l'ombre garde la forme du monstre extrait, toute noire, yeux violets, fumée ----
+  const SH_BODY = 0x0d0a16, SH_EYE = 0x9a6aff, SH_RIM = 0x6a3aff;
+  function shadowFxRes() {
+    const T = window.THREE;
+    if (!S.shFx && T) S.shFx = {
+      disc: new T.CircleGeometry(1, 24), ring: new T.RingGeometry(0.82, 1, 32), wisp: new T.SphereGeometry(1, 6, 4), eye: new T.SphereGeometry(1, 8, 6),
+      mDisc: new T.MeshBasicMaterial({ color: 0x05030a, transparent: true, opacity: 0.6, depthWrite: false }),
+      mRing: new T.MeshBasicMaterial({ color: SH_EYE, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }),
+      mWisp: new T.MeshBasicMaterial({ color: 0x1a0d2e, transparent: true, opacity: 0.55, depthWrite: false }),
+      mEye: new T.MeshBasicMaterial({ color: 0xc8a8ff }),
+    };
+    return S.shFx;
+  }
+  function shadowify(root, opts) {
+    const T = window.THREE; if (!T || !root || (root.userData && root.userData.shadowed)) return root;
+    opts = opts || {};
+    const cache = new Map(), dark = new T.Color(SH_BODY); let bright = 0;
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material || (o.userData && o.userData.shFx)) return;
+      const one = (mt) => {
+        if (cache.has(mt)) return cache.get(mt);
+        const nm = mt.clone();
+        if (o.userData && o.userData.isOutline) { if (nm.color) nm.color.setHex(SH_RIM); }
+        else {
+          const em = nm.emissive ? (nm.emissive.r + nm.emissive.g + nm.emissive.b) * (nm.emissiveIntensity == null ? 1 : nm.emissiveIntensity) : 0;
+          const glow = em > 0.6 || (nm.isMeshBasicMaterial && nm.color && nm.color.r + nm.color.g + nm.color.b > 1.6);
+          if (glow) { bright++; if (nm.color) nm.color.setHex(0xc8a8ff); if (nm.emissive) { nm.emissive.setHex(SH_EYE); nm.emissiveIntensity = 1.6; } }
+          else { if (nm.color) nm.color.lerp(dark, 0.86); if (nm.emissive) { nm.emissive.setHex(0x1c0b38); nm.emissiveIntensity = 0.4; } }
+        }
+        cache.set(mt, nm); return nm;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+    });
+    const ud = root.userData = root.userData || {};
+    ud.shadowed = true;
+    const mats = []; root.traverse(o => { if (o.isMesh && o.material && o.material.emissive && !(o.userData && (o.userData.isOutline || o.userData.shFx)) && mats.indexOf(o.material) < 0) mats.push(o.material); }); ud.mats = mats;
+    const R = shadowFxRes(); if (!R) return root;
+    const h = ud.height || 1.8, r = Math.max(0.45, ud.radius || 0.5);
+    const fx = new T.Group(); fx.userData.shFx = true;
+    const disc = new T.Mesh(R.disc, R.mDisc); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.03; disc.scale.setScalar(r * 1.7); disc.userData.shFx = true; fx.add(disc);
+    const ring = new T.Mesh(R.ring, R.mRing); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.045; ring.scale.setScalar(r * 1.7); ring.userData.shFx = true; fx.add(ring);
+    const wisps = [];
+    for (let i = 0; i < 5; i++) { const w = new T.Mesh(R.wisp, R.mWisp); w.userData.shFx = true; w.userData.ph = i / 5; w.userData.a = rnd() * Math.PI * 2; fx.add(w); wisps.push(w); }
+    if (!bright || opts.eyes) for (const sx of [-1, 1]) { const e = new T.Mesh(R.eye, R.mEye); e.userData.shFx = true; e.scale.setScalar(Math.max(0.05, h * 0.035)); e.position.set(sx * h * 0.055, h * 0.86, r * 0.75); fx.add(e); }
+    root.add(fx);
+    ud.shadowFx = { ring, wisps, h, r };
+    return root;
+  }
+  function animShadow(mesh, dt) {
+    const f = mesh && mesh.userData && mesh.userData.shadowFx; if (!f) return;
+    f.ring.rotation.z += dt * 0.8; f.ring.material.opacity = 0.4 + 0.15 * Math.sin(S.clock * 3);
+    for (const w of f.wisps) {
+      const k = (S.clock * 0.55 + w.userData.ph) % 1, a = w.userData.a + k * 2;
+      w.position.set(Math.cos(a) * f.r * (0.9 - 0.4 * k), 0.1 + k * f.h * 0.9, Math.sin(a) * f.r * (0.9 - 0.4 * k));
+      w.scale.setScalar(f.r * (0.28 - 0.2 * k));
+    }
+  }
+  function shadowMeshFor(rec) {
+    if (!rec.src || !G.GFX) return null;
+    let g = null;
+    try { g = rec.srcKind === 'boss' ? (G.GFX.makeBoss && G.GFX.makeBoss(rec.src)) : (G.GFX.makeEnemy && G.GFX.makeEnemy(rec.src)); } catch (e) { g = null; }
+    if (!g) return null;
+    g.userData = g.userData || {};
+    g.userData.shadowScale = rec.srcKind === 'boss' ? 0.62 : rec.rarity === 'rare' ? 1.08 : 1;
+    return shadowify(g);
+  }
+  function dressShadow(m, rec) {
+    try {
+      const sm = shadowMeshFor(rec);
+      if (sm && m.mesh) { const old = m.mesh, parent = old.parent; sm.position.copy(old.position); sm.rotation.copy(old.rotation); if (parent) { parent.add(sm); parent.remove(old); } m.mesh = sm; }
+      else if (m.mesh) shadowify(m.mesh, { eyes: false });
+    } catch (e) { /* garde le mesh du jeu */ }
+  }
+
   function spawnServant(api, rec, pos, o) {
     o = o || {};
     const pl = api.player(); if (!pl) return null;
@@ -456,7 +546,8 @@ window.G = window.G || {};
     m.pvMax = st.pv; m.pv = st.pv; m.dead = false;
     m.stats = Object.assign(m.stats || {}, { dmg: st.dmg, speed: st.speed, range: st.range, atkCd: st.atkCd });
     if (!m.pos && m.mesh) m.pos = m.mesh.position;
-    if (rec.rank !== 'E' || rec.rarity !== 'commun' || (G.GFX && G.GFX.hasModel && !G.GFX.hasModel('minion', c.model))) swapMesh(m, c.model, rec);
+    if (!rec.src && (rec.rank !== 'E' || rec.rarity !== 'commun' || (G.GFX && G.GFX.hasModel && !G.GFX.hasModel('minion', c.model)))) swapMesh(m, c.model, rec);
+    dressShadow(m, rec);
     const lv = { m, rec, st, c, atkT: rnd() * 0.4, abT: 2 + rnd() * 3, tgt: null, retarget: 0, spawnT: 0.7, atkAnim: 0, temp: !!o.temp, expire: o.duration ? S.clock + o.duration : Infinity, hpHold: 0, lastX: 0, lastZ: 0, slot: S.live.length };
     S.live.push(lv);
     if (m.mesh) { m.mesh.scale.setScalar(0.01); }
@@ -603,7 +694,12 @@ window.G = window.G || {};
     const m = lv.m; if (!m.mesh) return;
     if (lv.faceX !== undefined && (lv.faceX || lv.faceZ)) m.mesh.rotation.y = Math.atan2(lv.faceX, lv.faceZ);
     lv.atkAnim = Math.max(0, lv.atkAnim - dt * 4);
-    try { if (G.GFX && G.GFX.animateCharacter) G.GFX.animateCharacter(m.mesh, S.clock, { moving, windup: 0, attack: lv.atkAnim }); } catch (e) { /* ignore */ }
+    try {
+      const ud = m.mesh.userData || {};
+      if (typeof ud.animate === 'function') ud.animate(S.clock, { moving, windup: 0, attack: lv.atkAnim });
+      else if (G.GFX && G.GFX.animateCharacter) G.GFX.animateCharacter(m.mesh, S.clock, { moving, windup: 0, attack: lv.atkAnim });
+    } catch (e) { /* ignore */ }
+    animShadow(m.mesh, dt);
   }
 
   function tickServants(api, dt) {
@@ -617,7 +713,7 @@ window.G = window.G || {};
       if (!m) { removeLive(lv, false); continue; }
       // sortie du jeu (salle changée, mesh retiré…)
       if (m.dead || m.pv <= 0) {
-        if (!lv.temp && profile) { S.fallen[lv.rec.uid] = S.clock + fallenCd(profile); }
+        if (!lv.temp && profile) { S.fallen[lv.rec.uid] = S.clock + fallenCd(profile); try { api.text(m.pos, 'Retourne dans l\'ombre…', '#9a7ad8', 0.9); } catch (e) { /* ignore */ } }
         try { api.vfx('shadowRise', m.pos, {}); } catch (e) { /* ignore */ }
         removeLive(lv, true); setHud(); continue;
       }
@@ -625,16 +721,16 @@ window.G = window.G || {};
       // apparition
       if (lv.spawnT > 0) {
         lv.spawnT = Math.max(0, lv.spawnT - dt);
-        const k = 1 - lv.spawnT / 0.7, e = k * k * (3 - 2 * k), sc = (m.mesh && m.mesh.userData && m.mesh.userData.baseScale) ? 1 : 1;
-        if (m.mesh) { m.mesh.scale.setScalar(Math.max(0.01, e * sc)); m.mesh.position.y = -1.4 * (1 - e); }
-        if (lv.spawnT === 0 && m.mesh) { m.mesh.scale.setScalar(1); m.mesh.position.y = m.pos.y || 0; }
+        const k = 1 - lv.spawnT / (lv.spawnMax || 0.7), e = k * k * (3 - 2 * k), sc = (m.mesh && m.mesh.userData && m.mesh.userData.shadowScale) || 1;
+        if (m.mesh) { m.mesh.scale.setScalar(Math.max(0.01, e * sc)); m.mesh.position.y = -1.4 * (1 - e); animShadow(m.mesh, dt); }
+        if (lv.spawnT === 0 && m.mesh) { m.mesh.scale.setScalar(sc); m.mesh.position.y = m.pos.y || 0; }
         idx++; continue;
       }
       // disparition
       if (lv.fadeT) {
         lv.fadeT -= dt;
         const k = Math.max(0, lv.fadeT / lv.fadeMax);
-        if (m.mesh) { m.mesh.scale.setScalar(Math.max(0.01, k)); m.mesh.position.y = -1.2 * (1 - k); }
+        if (m.mesh) { m.mesh.scale.setScalar(Math.max(0.01, k * ((m.mesh.userData && m.mesh.userData.shadowScale) || 1))); m.mesh.position.y = -1.2 * (1 - k); }
         if (lv.fadeT <= 0) { removeLive(lv, true); setHud(); }
         continue;
       }
@@ -700,12 +796,12 @@ window.G = window.G || {};
       lv.st = servantStats(rec, pl && pl.stats, pl && pl.level); lv.m.level = rec.level;
       const ratio = lv.m.pvMax ? lv.m.pv / lv.m.pvMax : 1; lv.m.pvMax = lv.st.pv; lv.m.pv = lv.st.pv * ratio;
       if (rankUp) {
-        lv.m.rank = rec.rank; lv.m.name = servantName(rec); swapMesh(lv.m, lv.c.model, rec);
-        try { SA().vfx('levelUpBurst', lv.m.pos, { color: 0xb56bff }); SA().text(lv.m.pos, 'ÉVOLUTION !', '#' + (0xb56bff).toString(16), 1.1); } catch (e) { /* ignore */ }
+        lv.m.rank = rec.rank; lv.m.name = servantName(rec); if (!rec.src) { swapMesh(lv.m, lv.c.model, rec); dressShadow(lv.m, rec); }
+        try { SA().vfx('levelUpBurst', lv.m.pos, { color: 0xb56bff }); SA().text(lv.m.pos, 'PROMOTION : ' + gradeOf(rec).toUpperCase(), '#' + (0xb56bff).toString(16), 1.1); } catch (e) { /* ignore */ }
       }
     }
     if (rankUp) {
-      try { G.UI && G.UI.notify && G.UI.notify({ text: 'Serviteur évolué : ' + servantName(rec) + ' (rang ' + rec.rank + ')', rarity: rec.rarity === 'legendaire' ? 'legendaire' : 'epique', icon: '💀' }); } catch (e) { /* ignore */ }
+      try { G.UI && G.UI.notify && G.UI.notify({ text: 'Promotion : ' + servantName(rec) + ' devient ' + gradeOf(rec) + ' (rang ' + rec.rank + ')', rarity: rec.rarity === 'legendaire' ? 'legendaire' : 'epique', icon: '💀' }); } catch (e) { /* ignore */ }
       try { G.bus && G.bus.emit('minionRankUp', { minion: rec }); } catch (e) { /* ignore */ }
     }
   }
@@ -738,7 +834,7 @@ window.G = window.G || {};
     if (e.noExtract || e.summoned) return;
     const lvl = skillLevel(profile, 'necro_extract'); if (lvl < 1) return;
     const win = 4 + 0.4 * lvl;
-    const c = { enemy: e, def, pos: e.pos.clone ? e.pos.clone() : e.pos, until: S.clock + win, tried: false, boss: !!e.boss, elite: !!e.elite, marker: null, lvl };
+    const c = { enemy: e, def, pos: e.pos.clone ? e.pos.clone() : e.pos, until: S.clock + win, tried: false, tries: 3, boss: !!e.boss, elite: !!e.elite, marker: null, lvl };
     S.corpses.push(c);
     if (S.corpses.length > 12) removeCorpse(S.corpses[0]);
     addMarker(c);
@@ -747,7 +843,7 @@ window.G = window.G || {};
   // ---------------- extraction ----------------
   function extractChance(c, lvl, profile) {
     let base;
-    if (c.boss) base = 0.20 + 0.04 * (lvl - 1); else if (c.elite) base = 0.18 + 0.03 * (lvl - 1); else base = 0.25 + 0.04 * (lvl - 1);
+    if (c.boss) base = 0.25 + 0.04 * (lvl - 1); else if (c.elite) base = 0.25 + 0.03 * (lvl - 1); else base = 0.35 + 0.04 * (lvl - 1);
     let cmd = 0; try { cmd = profile && G.Skills && G.Skills.levelOf ? G.Skills.levelOf(profile, 'necro_command') : 0; } catch (e) { cmd = 0; }   // Commandement : +3 %/niv relatifs (décrit, n'était pas appliqué)
     return clamp(base * specMods(profile).extract * (1 + 0.03 * cmd) + (fl('dague') >= 5 ? 0.05 : 0), 0, 0.9);
   }
@@ -766,27 +862,62 @@ window.G = window.G || {};
     const api = SA(), profile = gameProfile(); if (!api || !isNecro(profile) || c.tried) return { ok: false };
     ensureProfile(profile);
     if (profile.army.minions.length >= ROSTER_MAX) { try { api.text(c.pos, 'Armée pleine', '#ff7a7a', 1); } catch (e) { /* ignore */ } return { ok: false, full: true }; }
-    c.tried = true;
     const lvl = Math.max(1, skillLevel(profile, 'necro_extract'));
     const chance = extractChance(c, lvl, profile) * (manual ? 1 : 0.5);
     const won = rnd() < chance;
+    if (!won) {
+      // Solo Leveling : l'âme résiste, mais on peut réessayer (3 essais en tout)
+      c.tries = (c.tries || 1) - 1;
+      if (manual && c.tries > 0) { c.until = Math.max(c.until, S.clock + 1.6); try { api.text(c.pos, 'L\'âme résiste… (' + c.tries + ' essai' + (c.tries > 1 ? 's' : '') + ')', '#9a8cc0', 1); api.vfx('shadowRise', c.pos, {}); } catch (e) { /* ignore */ } return { ok: false, chance, retry: true }; }
+      c.tried = true; removeCorpse(c);
+      try { api.text(c.pos, 'L\'âme s\'est dissipée', '#7a6c98', 1); } catch (e) { /* ignore */ }
+      return { ok: false, chance };
+    }
+    c.tried = true;
     removeCorpse(c);
-    if (!won) { try { api.text(c.pos, 'L\'âme résiste…', '#9a8cc0', 1); } catch (e) { /* ignore */ } return { ok: false, chance }; }
     const d = c.def || {};
     const rarity = c.boss ? 'legendaire' : c.elite ? 'rare' : 'commun';
     const er = rankIdx((c.enemy && c.enemy.rank) || d.rankMin || (S.run && S.run.dungeon && S.run.dungeon.rank) || 'E');
     const rank = Math.min(er, playerRankIdx(profile));
-    const rec = addServant(profile, { cat: categoryFromEnemy(c), rarity, rank: RANKS[rank], origin: d.name || '' }, true);
+    const src = d.model || d.id || (c.enemy && c.enemy.id) || null;
+    const named = c.boss || (c.elite && rnd() < 0.5);
+    const rec = addServant(profile, { cat: categoryFromEnemy(c), rarity, rank: RANKS[rank], origin: d.name || (c.enemy && c.enemy.name) || '', src, srcKind: c.boss ? 'boss' : 'enemy', shadowName: named ? pickShadowName(profile) : null }, true);
     if (!rec) return { ok: false };
     soulsAdd(1);   // v5 : chaque extraction réussie donne 1 Âme
+    arise(api, c, rec, rarity);
+    // l'ombre se relève tout de suite à l'endroit du cadavre si elle est active
     try {
-      api.vfx('summonCircle', c.pos, { color: 0xb56bff }); api.vfx('shadowRise', c.pos, {});
-      api.text(c.pos, 'ÂME EXTRAITE : ' + servantName(rec), rarity === 'legendaire' ? '#ffb020' : rarity === 'rare' ? '#3fa9ff' : '#d7b8ff', 1.2);
-      G.UI && G.UI.notify && G.UI.notify({ text: 'Nouveau serviteur : ' + servantName(rec) + (d.name ? ' (' + d.name + ')' : ''), rarity: rarity === 'commun' ? 'rare' : rarity === 'rare' ? 'epique' : 'legendaire', icon: CATS[rec.cat].icon });
+      const pl = api.player();
+      if (pl && profile.army.active.indexOf(rec.uid) >= 0 && !liveByUid(rec.uid) && S.live.filter(l => !l.temp && !l.fadeT).length < capOf(profile, pl.stats)) {
+        const lv = spawnServant(api, rec, V3(c.pos.x, 0, c.pos.z), {});
+        if (lv) { lv.spawnT = lv.spawnMax = 1.4; }
+      }
     } catch (e) { /* ignore */ }
     try { G.bus && G.bus.emit('soulExtracted', { servant: rec, from: d.id }); } catch (e) { /* ignore */ }
     persist(profile);
     return { ok: true, servant: rec, chance };
+  }
+
+  // « LÈVE-TOI. » — l'instant de l'extraction (flash violet, colonne de fumée noire, titre)
+  function arise(api, c, rec, rarity) {
+    const col = rarity === 'legendaire' ? '#ffb020' : rarity === 'rare' ? '#6ab8ff' : '#c8a8ff';
+    try {
+      api.vfx('summonCircle', c.pos, { color: 0x7a35e0 }); api.vfx('shadowRise', c.pos, {});
+      if (api.after) api.after(0.25, () => { try { api.vfx('shadowRise', c.pos, {}); api.vfx('summonCircle', c.pos, { color: 0x2a0a5a }); } catch (e) { /* ignore */ } });
+      if (api.sfx) api.sfx('spawn');
+      api.text(c.pos, servantName(rec) + ' · ' + gradeOf(rec), col, 1.2);
+      if (G.UI && G.UI.notify) G.UI.notify({ text: 'Nouvelle ombre : ' + servantName(rec) + (rec.origin && rec.shadowName ? ' (' + rec.origin + ')' : ''), rarity: rarity === 'commun' ? 'rare' : rarity === 'rare' ? 'epique' : 'legendaire', icon: CATS[rec.cat].icon });
+    } catch (e) { /* ignore */ }
+    if (!hasDOM()) return;
+    try {
+      let el = document.getElementById('necro-arise');
+      if (!el) { el = document.createElement('div'); el.id = 'necro-arise'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+      el.className = ''; el.style.setProperty('--ac', col);
+      const e2 = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (k) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[k]));
+      el.innerHTML = '<div class="na-smoke"></div><div class="na-word">LÈVE-TOI.</div><div class="na-name">' + e2(servantName(rec)) + '<small>' + e2(gradeOf(rec) + (rec.origin && rec.shadowName ? ' · ' + rec.origin : '')) + '</small></div>';
+      void el.offsetWidth; el.className = 'show' + (rarity !== 'commun' ? ' big' : '');
+      clearTimeout(S.ariseT); S.ariseT = setTimeout(() => { el.className = 'hide'; }, rarity === 'commun' ? 1300 : 2100);
+    } catch (e) { /* ignore */ }
   }
 
   function nearestCorpse(pos, range) {
@@ -795,12 +926,24 @@ window.G = window.G || {};
     return best;
   }
 
-  // repère visuel des cadavres (petite âme qui flotte)
+  // repère visuel des cadavres : flaque d'ombre, fumée noire qui monte, petite flamme d'âme violette
   function addMarker(c) {
     try {
       const T = window.THREE, scene = G.core && G.core.scene; if (!T || !scene) return;
-      if (!S.markers) S.markers = { g: new T.OctahedronGeometry(0.22, 0), m: new T.MeshBasicMaterial({ color: 0xc08bff, transparent: true, opacity: 0.85, depthWrite: false }) };
-      const mk = new T.Mesh(S.markers.g, S.markers.m); mk.position.set(c.pos.x, 0.8, c.pos.z); scene.add(mk); c.marker = mk;
+      if (!S.markers || !S.markers.disc) S.markers = {
+        g: new T.OctahedronGeometry(0.2, 0), m: new T.MeshBasicMaterial({ color: 0xc08bff, transparent: true, opacity: 0.9, depthWrite: false }),
+        disc: new T.CircleGeometry(1, 24), mDisc: new T.MeshBasicMaterial({ color: 0x07040e, transparent: true, opacity: 0.65, depthWrite: false }),
+        ring: new T.RingGeometry(0.86, 1, 32), mRing: new T.MeshBasicMaterial({ color: 0x8a4aff, transparent: true, opacity: 0.6, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }),
+        wisp: new T.SphereGeometry(1, 6, 4), mWisp: new T.MeshBasicMaterial({ color: 0x1a0d2e, transparent: true, opacity: 0.6, depthWrite: false }),
+      };
+      const M = S.markers, g = new T.Group();
+      const disc = new T.Mesh(M.disc, M.mDisc); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.03; disc.scale.setScalar(c.boss ? 2.2 : 1.1); g.add(disc);
+      const ring = new T.Mesh(M.ring, M.mRing); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; ring.scale.setScalar(c.boss ? 2.3 : 1.15); g.add(ring);
+      const soul = new T.Mesh(M.g, M.m); soul.position.y = 0.8; g.add(soul);
+      const wisps = [];
+      for (let i = 0; i < 6; i++) { const w = new T.Mesh(M.wisp, M.mWisp); w.userData.ph = i / 6; w.userData.a = rnd() * Math.PI * 2; g.add(w); wisps.push(w); }
+      g.position.set(c.pos.x, 0, c.pos.z); scene.add(g);
+      c.marker = g; c.mk = { ring, soul, wisps };
     } catch (e) { /* ignore */ }
   }
   function removeCorpse(c) {
@@ -810,7 +953,12 @@ window.G = window.G || {};
   function tickCorpses(api, dt) {
     const profile = gameProfile();
     for (const c of S.corpses.slice()) {
-      if (c.marker) { c.marker.position.y = 0.8 + Math.sin(S.clock * 4 + c.pos.x) * 0.15; c.marker.rotation.y += dt * 2; c.marker.scale.setScalar(0.8 + 0.4 * Math.max(0, (c.until - S.clock) / (4 + 0.4 * c.lvl))); }
+      if (c.marker && c.mk) {
+        const life = Math.max(0, (c.until - S.clock) / (4 + 0.4 * c.lvl)), R = c.boss ? 2 : 1;
+        c.mk.soul.position.y = 0.8 + Math.sin(S.clock * 4 + c.pos.x) * 0.15; c.mk.soul.rotation.y += dt * 2; c.mk.soul.scale.setScalar(0.7 + 0.5 * Math.min(1, life));
+        c.mk.ring.rotation.z += dt * 1.5; c.mk.ring.scale.setScalar((c.boss ? 2.3 : 1.15) * (0.9 + 0.1 * Math.sin(S.clock * 5)));
+        for (const w of c.mk.wisps) { const k = (S.clock * 0.7 + w.userData.ph) % 1, a = w.userData.a + k * 2.5; w.position.set(Math.cos(a) * 0.5 * R * (1 - k * 0.6), 0.1 + k * 1.8 * R, Math.sin(a) * 0.5 * R * (1 - k * 0.6)); w.scale.setScalar((0.22 - 0.16 * k) * R); }
+      }
       if (S.clock >= c.until) {
         // fenêtre écoulée : extraction automatique (chance réduite) si le maître est proche
         const pl = api.player();
@@ -929,8 +1077,8 @@ window.G = window.G || {};
       },
     }),
     necro_extract: SK({
-      id: 'necro_extract', name: 'Extraction d\'âme', icon: '🕯️', kind: 'active', manaCost: 12, cd: 1.2, maxLevel: 5, unlockLevel: 1, tree: { branch: 'C', tier: 1, requires: [] },
-      desc: (l) => 'Arrache l\'âme du cadavre le plus proche (fenêtre de ' + (4 + 0.4 * l).toFixed(1) + ' s après la mort, portée ' + (8 + l) + ') : ' + Math.round(100 * (0.25 + 0.04 * (l - 1))) + ' % (commun), ' + Math.round(100 * (0.18 + 0.03 * (l - 1))) + ' % (élite), ' + Math.round(100 * (0.20 + 0.04 * (l - 1))) + ' % (boss) d\'obtenir un serviteur. Sans action, extraction automatique à moitié de chance. Sans cadavre, arrache un fragment d\'âme à l\'ennemi visé (dégâts d\'ombre, soin léger). Chaque réussite donne 1 Âme (dépensée par Explosion d\'ombre et Armée des morts).',
+      id: 'necro_extract', name: 'Lève-toi (extraction d\'ombre)', icon: '🕯️', kind: 'active', manaCost: 12, cd: 1.2, maxLevel: 5, unlockLevel: 1, tree: { branch: 'C', tier: 1, requires: [] },
+      desc: (l) => 'Arrache l\'âme du cadavre le plus proche (fenêtre de ' + (4 + 0.4 * l).toFixed(1) + ' s après la mort, portée ' + (8 + l) + ') : ' + Math.round(100 * (0.35 + 0.04 * (l - 1))) + ' % (commun), ' + Math.round(100 * (0.25 + 0.03 * (l - 1))) + ' % (élite), ' + Math.round(100 * (0.25 + 0.04 * (l - 1))) + ' % (boss) par essai, 3 essais par cadavre. L\'ombre garde la forme du monstre et se relève aussitôt à vos côtés ; les boss deviennent des ombres nommées. Sans action, extraction automatique à moitié de chance. Sans cadavre, arrache un fragment d\'âme à l\'ennemi visé (dégâts d\'ombre, soin léger). Chaque réussite donne 1 Âme (dépensée par Explosion d\'ombre et Armée des morts).',
       cast(api, l, ctx) {
         const pl = api.player(); const c = nearestCorpse(pl.pos, 8 + l);
         if (!c) {
@@ -1225,7 +1373,7 @@ window.G = window.G || {};
       const lv = profile.niveau || 1, nextLv = (Math.floor(lv / 10) + 1) * 10;
       const key = (() => { try { const eq = profile.skills && profile.skills.equipped || {}; const slot = Object.keys(eq).find(sl => eq[sl] === 'necro_extract'); return slot && G.Keys && G.Keys.labelOf ? G.Keys.labelOf(slot) : ''; } catch (e) { return ''; } })();
       html += '<div class="necro-help"><b>Comment avoir plus de soldats ?</b><ul>' +
-        '<li><b>Recruter :</b> en donjon, utilise <b>Extraction d\'âme</b>' + (key ? ' (touche <b>' + esc(key) + '</b>)' : '') + ' juste après avoir vaincu un ennemi : son âme peut devenir un serviteur (les boss et élites donnent les meilleurs).</li>' +
+        '<li><b>Recruter :</b> en donjon, utilise <b>Lève-toi</b> (extraction d\'ombre)' + (key ? ' (touche <b>' + esc(key) + '</b>)' : '') + ' juste après avoir vaincu un ennemi : son ombre se relève et rejoint ton armée en gardant sa forme (3 essais par cadavre ; les boss deviennent des ombres nommées).</li>' +
         '<li><b>Plus de places actives</b> (' + ar.active.length + ' / ' + cap + ') : +1 au <b>niveau ' + nextLv + '</b> (puis tous les 10 niveaux), +1 en rang D, +2 en rang B, +3 en A, +4 en S, +1 avec la spécialisation <b>Maître de légion</b>, +1 avec <b>Commandement</b> niveau 5.</li>' +
         '<li><b>Renforts temporaires :</b> <b>Armée des morts</b> (niveau 20) et l\'ultime <b>Souverain des Ombres</b> (niveau 5) font surgir des soldats en plus de ta limite.</li>' +
         '</ul></div>';
@@ -1245,14 +1393,14 @@ window.G = window.G || {};
       const full = !isAct && ar.active.length >= cap;
       html += '<div class="necro-card' + (isAct ? ' active' : '') + '" data-uid="' + esc(rec.uid) + '" style="--rc:' + (RAR_COLOR[rec.rarity] || RAR_FULL[rec.rarity] || '#b8c0cc') + ';--rk:' + RANK_COLORS[ri] + '">' +
         '<div class="necro-top"><div class="necro-sil"><span class="necro-ic">' + catIco(c, 30) + '</span></div><div class="necro-tt"><div class="necro-name">' + esc(servantName(rec)) + '</div>' +
-        '<div class="necro-origin">' + esc(c.role + (rec.origin ? ' · ' + rec.origin : '')) + '</div>' +
+        '<div class="necro-origin">' + esc(gradeOf(rec) + ' · ' + c.role + (rec.origin && !String(servantName(rec)).includes(rec.origin) ? ' · ' + rec.origin : '')) + '</div>' +
         '<div class="necro-rar"><span class="r">' + esc(RAR_NAME[rec.rarity] || rec.rarity) + '</span><span class="ds-badge ds-badge--violet">Niv. ' + rec.level + '</span><span class="ds-badge">' + (rec.kills || 0) + ' victimes</span></div></div>' + rankBadge(rec.rank, ri) + '</div>' +
         '<div class="necro-xp"><div class="necro-xp__t"><span>' + (atCap ? (rec.level >= SERV_MAX_LEVEL ? 'Niveau maximum' : 'Plafonné par votre rang') : 'XP') + '</span><span>' + (atCap ? '' : '<b>' + rec.xp + '</b> / ' + nx) + '</span></div><div class="ds-bar ds-bar--xp"><span class="ds-bar__fill" style="width:' + pct + '%"></span></div></div>' +
         '<div class="ds-stat-grid necro-stats"><div class="ds-stat"><span class="ds-stat__label">' + (ico('heart', 14) || '❤️') + ' PV</span><b class="ds-stat__value">' + Math.round(st.pv) + '</b></div><div class="ds-stat"><span class="ds-stat__label">' + (ico('sword', 14) || '⚔️') + ' Dégâts</span><b class="ds-stat__value">' + Math.round(st.dmg) + '</b></div>' +
         '<div class="ds-stat"><span class="ds-stat__label">' + (ico('arrow-right', 14) || '👟') + ' Vitesse</span><b class="ds-stat__value">' + st.speed.toFixed(1) + '</b></div><div class="ds-stat"><span class="ds-stat__label">' + (ico('target', 14) || '🎯') + ' Portée</span><b class="ds-stat__value">' + st.range.toFixed(1) + '</b></div></div>' +
         '<div class="necro-ab"><span class="necro-ic">' + (ico('sparkles', 14) || '✦') + '</span><span><b>' + esc(c.abName) + '</b> — ' + esc(c.abDesc) + '</span></div>' +
-        (ri < 5 ? '<div class="necro-evo"><span class="necro-ic">' + (ico('arrow-up', 13) || '▲') + '</span>Niv. ' + nextRankLevel + ' → ' + esc(c.evo[ri + 1]) + (nextRankLevel > capL ? ' (rang du maître insuffisant)' : '') + '</div>'
-          : '<div class="necro-evo max"><span class="necro-ic">' + (ico('star-fill', 13) || '★') + '</span>Évolution maximale</div>') +
+        (ri < 5 ? '<div class="necro-evo"><span class="necro-ic">' + (ico('arrow-up', 13) || '▲') + '</span>Niv. ' + nextRankLevel + ' → ' + esc(GRADES[ri + 1]) + (nextRankLevel > capL ? ' (rang du maître insuffisant)' : '') + '</div>'
+          : '<div class="necro-evo max"><span class="necro-ic">' + (ico('star-fill', 13) || '★') + '</span>Grade maximal : ' + esc(gradeOf(rec)) + '</div>') +
         '<div class="necro-btns"><button type="button" class="ds-btn ' + (isAct ? 'ds-btn--secondary' : 'ds-btn--violet') + '" data-act="' + (isAct ? 'off' : 'on') + '" data-uid="' + esc(rec.uid) + '"' + (full ? ' disabled title="Maximum d\'invocations atteint"' : '') + '>' + (isAct ? 'Actif · retirer' : full ? 'Armée au complet' : 'Mettre en actif') + '</button>' +
         '<button type="button" class="ds-btn ds-btn--danger necro-rl" data-act="rl" data-uid="' + esc(rec.uid) + '">Renvoyer</button></div></div>';
     }

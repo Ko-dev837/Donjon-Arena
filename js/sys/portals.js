@@ -33,6 +33,12 @@ window.G = window.G || {};
     doree: { name: 'Portail doré', desc: 'Or x3 !', icon: '🌟' },
   };
   const TARGET_MIN = 6, TARGET_MAX = 9;
+  // Donjons ajoutés par une mise à jour : listés dans G.NewDungeons (ids). Tant qu'ils n'ont jamais été terminés,
+  // ils sortent en priorité dans les portails, avec un badge « NOUVEAU ».
+  const isCleared = (profile, id) => !!(profile && profile.cleared && profile.cleared[id]);
+  const isNewTpl = (t) => !!(t && Array.isArray(G.NewDungeons) && G.NewDungeons.indexOf(t.id) >= 0);
+  // empreinte du contenu : si des donjons sont ajoutés, les portails déjà générés sont renouvelés une fois
+  const contentKey = () => { try { return Object.keys(G.DUNGEONS || {}).length; } catch (e) { return 0; } };
   const MSG = (req, cur) => 'ACCÈS REFUSÉ : RANG ' + req + ' REQUIS. VOTRE RANG ACTUEL EST ' + cur + '.';
 
   // ------------------------------------------------------------------ utilitaires
@@ -341,7 +347,11 @@ window.G = window.G || {};
     // évite les doublons template+type
     const fresh = cands.filter((t) => !list.some((x) => x.templateId === t.id && x.type === type));
     const fresh2 = fresh.filter((t) => !list.some((x) => x.templateId === t.id));
-    return rng.pick(fresh2.length ? fresh2 : (fresh.length ? fresh : cands));
+    const base = fresh2.length ? fresh2 : (fresh.length ? fresh : cands);
+    // les donjons jamais terminés sortent plus souvent (surtout les nouveaux)
+    const unseen = base.filter((t) => !isCleared(profile, t.templateId || t.id));
+    if (unseen.length && unseen.length < base.length && rng.chance(0.65)) return rng.pick(unseen);
+    return rng.pick(base);
   }
   function addOne(profile, list, rankIdx, forceType) {
     const pI = ri(playerRank(profile));
@@ -394,6 +404,20 @@ window.G = window.G || {};
       if (tpl) list.push(makePortal(profile, tpl, 'evenement', { tag: 'dore' }));
     }
   }
+  // Ajoute un portail pour les nouveaux donjons jamais terminés : rang du joueur, rang en dessous, et un aperçu du rang au-dessus.
+  function addNew(profile, list) {
+    const pI = ri(playerRank(profile));
+    const P = pools();
+    let added = 0;
+    [0, 0, -1, 1, 0].forEach((o) => {
+      if (added >= 4) return;
+      const r = pI + o; if (r < 0 || r > 6) return;
+      const cands = P.normal.filter((t) => ri(t.rank) === r && isNewTpl(t) && !isCleared(profile, t.id) && !list.some((x) => x.templateId === t.id));
+      if (!cands.length) return;
+      list.push(makePortal(profile, rng.pick(cands), 'normal'));
+      added++;
+    });
+  }
   function generate(profile, keep) {
     const st = profile.portals;
     const list = (keep || []).slice();
@@ -403,6 +427,8 @@ window.G = window.G || {};
     st.list = list;
     syncTrial(profile);
     if (!keep) addEvent(profile, st.list);
+    addNew(profile, st.list);
+    st.contentKey = contentKey();
     if (st.list.length > TARGET_MAX) { /* événement : ok, plafonné par le remplissage */ }
     fill(profile, st.list, Math.max(target, TARGET_MIN));
     st.list = sortList(st.list, profile);
@@ -439,6 +465,11 @@ window.G = window.G || {};
       const before = s.list.length;
       s.list = s.list.filter((x) => x.expiresAfterRuns == null || x.expiresAfterRuns > 0);
       if (s.rank !== playerRank(profile) || !s.list.length) { generate(profile, null); persist(); return s.list; }
+      // nouveaux donjons depuis la dernière génération : on renouvelle les portails (épreuve et événements gardés)
+      if (s.contentKey !== contentKey()) {
+        const keep = s.list.filter((x) => x.eventTag && x.expiresAfterRuns > 0);
+        generate(profile, keep); persist(); return s.list;
+      }
       const had = s.list.map((x) => x.id).join();
       syncTrial(profile);
       if (s.list.filter((x) => x.type !== 'epreuve').length < TARGET_MIN) fill(profile, s.list, TARGET_MIN);
@@ -657,6 +688,8 @@ window.G = window.G || {};
 .pt-vx .ds-rank{position:absolute;right:-8px;bottom:-6px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 .pt-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .pt-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.pt-new{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;background:linear-gradient(90deg,#ff5fa2,#ffb547);color:#1a0d10;font-family:var(--ds-font-display,sans-serif);font-weight:800;font-size:10px;letter-spacing:.06em;box-shadow:0 0 10px rgba(255,120,140,.55);animation:ptNew 1.6s ease-in-out infinite}
+@keyframes ptNew{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 .pt-type{color:var(--pa);border-color:color-mix(in srgb,var(--pa) 55%,transparent)!important;background:color-mix(in srgb,var(--pa) 14%,transparent)!important}
 .pt-type.pt-plain{color:var(--ds-text-2,#a9b8d6);border-color:var(--ds-line,rgba(130,180,255,.16))!important;background:rgba(130,180,255,.06)!important}
 .pt-exp{display:inline-flex;align-items:center;gap:4px;font-family:var(--ds-font-display,sans-serif);font-weight:700;font-size:12px;color:var(--ds-warning,#ffb547)}
@@ -1049,7 +1082,7 @@ window.G = window.G || {};
       (trial ? '<div class="pt-banner">' + ico('star', 15) + 'Épreuve de promotion<small>Rang ' + esc(portal.rank) + '</small></div>' : '')
       + '<div class="pt-main"><div class="pt-row">'
       + '<div class="pt-vx"><div class="pt-ring"><canvas width="128" height="128"></canvas></div>' + rankBadge(portal.rank, 'sm') + '</div>'
-      + '<div class="pt-body"><div class="pt-top">' + typeBadge(d) + exp + '</div>'
+      + '<div class="pt-body"><div class="pt-top">' + typeBadge(d) + (isNewTpl(getTemplate(portal.templateId)) && !isCleared(curProfile() || profile, portal.templateId) && !trial ? '<span class="pt-new">NOUVEAU</span>' : '') + exp + '</div>'
       + '<div class="pt-name">' + esc(d.name) + '</div>'
       + '<div class="pt-sub">' + skulls(d.danger) + '<span class="pt-diff" style="color:' + esc(d.difficulty.color) + '">' + esc(d.difficulty.label) + '</span></div></div></div>'
       + '<div class="pt-info">'

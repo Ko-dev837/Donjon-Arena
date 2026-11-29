@@ -322,4 +322,5 @@ window.G = window.G || {};
   try { BI.registerItems(); } catch (e) { console.warn('[content-plus] objets', e); }
   try { if (G.BossAttacks && G.BossAttacks.ensureMechs) G.BossAttacks.ensureMechs(); } catch (e) { console.warn('[content-plus] mécaniques', e); }
   G.ContentPlus = { dungeons: [E, DM, FC, DV, RA, NS, PZ] };
+  G.NewDungeons = (G.NewDungeons || []).concat(G.ContentPlus.dungeons);
 })();
