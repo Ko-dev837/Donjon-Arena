@@ -678,8 +678,19 @@ window.G = window.G || {};
     }
     if (def.decor) def.decor(ctx);
     try { dress(ctx); } catch (e) { console.warn('[dungeon-themes] habillage', e); }
+    try { outerFog(ctx); } catch (e) { console.warn('[dungeon-themes] brouillard', e); }
     if (def.lights) def.lights(ctx);
     return finalize(ctx, door);
+  }
+  // ------------------------------------------------------------------ v6 : brouillard de l'autre côté des murs
+  // Le sol extérieur prend la teinte du brouillard du donjon, et des nappes de brume dérivent lentement autour de la salle.
+  function outerFog(ctx) {
+    if (ctx.layout === 'secret' || !G.GFX || !G.GFX.outerFog) return;
+    const th = ctx.def.theme || {};
+    G.GFX.outerFog(ctx.group, ctx.owned, ctx.anims, {
+      half: ctx.half, bg: th.bg, sky: th.hemiSky, color: ctx.def.fogColor, outer: ctx.P.outer, outerMat: ctx.outerMat,
+      glow: !!ctx.def.outerGlow, opacity: ctx.def.fogOpacity, rnd: mulberry32(ctx.seed ^ 0xf06),
+    });
   }
   // salle secrète : alcôve resserrée (murs intérieurs), trésor, lumière unique
   function buildSecretVault(ctx) {

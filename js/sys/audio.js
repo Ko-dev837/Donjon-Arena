@@ -662,7 +662,74 @@ window.G = window.G || {};
     pad(f, t, d, v, dest, set) {
       [-6, 6].forEach(dt => O('triangle', f, t, d, dest, { vol: v * 0.25, a: Math.min(1, d * 0.4), hold: true, rel: 0.8, set, det: dt }));
     },
+    // ---- v6 : instruments plus expressifs (vibrato, harmoniques qui s'éteignent, souffle) ----
+    pluck(f, t, d, v, dest, set) {   // luth / guitare : harmoniques aiguës qui s'éteignent vite
+      const dd = Math.min(Math.max(d, 0.6), 2.6), lp = lpf(dest, Math.min(9000, f * 8), 0.5);
+      [[1, 1, 1], [2, 0.5, 0.6], [3, 0.3, 0.4], [4, 0.18, 0.28], [5, 0.1, 0.2]].forEach(([r, a, k]) => O(r === 1 ? 'triangle' : 'sine', f * r, t, dd * k, lp, { vol: v * 0.42 * a, a: 0.002, set }));
+      N(t, 0.03, lp, { type: 'bandpass', f: Math.min(8000, f * 3), q: 1.5, vol: v * 0.1, set });
+    },
+    harp(f, t, d, v, dest, set) {
+      const dd = Math.min(Math.max(d * 1.5, 1.2), 3.5);
+      [[1, 1, 1], [2, 0.35, 0.55], [3, 0.12, 0.35], [4, 0.06, 0.25]].forEach(([r, a, k]) => O('sine', f * r, t, dd * k, dest, { vol: v * 0.5 * a, a: 0.003, set }));
+      O('triangle', f, t, 0.25, dest, { vol: v * 0.1, a: 0.002, set });
+    },
+    flute(f, t, d, v, dest, set) {
+      d = Math.max(0.12, d);
+      const g = ac.createGain(); env(g.gain, t, Math.min(0.09, d * 0.3), d, v * 0.5, { hold: true, rel: Math.min(0.25, d * 0.3) }); g.connect(dest);
+      const s1 = ac.createOscillator(); s1.type = 'sine'; s1.frequency.setValueAtTime(f, t);
+      const s2 = ac.createOscillator(); s2.type = 'triangle'; s2.frequency.setValueAtTime(f * 2, t); const g2 = gain(0.07);
+      s1.connect(g); s2.connect(g2); g2.connect(g);
+      [s1, s2].forEach(o => { o.start(t); o.stop(t + d + 0.1); track(o, set); });
+      vibrato([s1, s2], t, d, 5.2, 14, 0.22, set);
+      N(t, d, dest, { type: 'bandpass', f: Math.min(9000, f * 2), q: 3, vol: v * 0.045, a: 0.06, hold: true, rel: 0.2, set });
+    },
+    ensemble(f, t, d, v, dest, set) {   // pupitre de cordes : 4 scies désaccordées + vibrato
+      const lp = lpf(dest, Math.min(5200, 900 + f * 3), 0.5), oscs = [];
+      const g = ac.createGain(); env(g.gain, t, Math.min(0.6, d * 0.35), d, v * 0.16, { hold: true, rel: Math.min(0.9, d * 0.4) }); g.connect(lp);
+      [-12, -4, 5, 13].forEach(dt => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.detune.value = dt; o.connect(g); o.start(t); o.stop(t + d + 0.1); track(o, set); oscs.push(o); });
+      vibrato(oscs, t, d, 4.8, 9, 0.3, set);
+    },
+    stacc(f, t, d, v, dest, set) {   // cordes piquées (ostinatos de combat)
+      const lp = lpf(dest, Math.min(4200, 700 + f * 4), 0.7);
+      [-8, 8].forEach(dt => O('sawtooth', f, t, Math.min(d, 0.22), lp, { vol: v * 0.22, a: 0.006, det: dt, set }));
+    },
+    cello(f, t, d, v, dest, set) {
+      d = Math.max(0.15, d);
+      const lp = lpf(dest, Math.min(2600, 500 + f * 5), 0.8), oscs = [];
+      const g = ac.createGain(); env(g.gain, t, Math.min(0.25, d * 0.3), d, v * 0.3, { hold: true, rel: Math.min(0.5, d * 0.3) }); g.connect(lp);
+      [-5, 5].forEach(dt => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.detune.value = dt; o.connect(g); o.start(t); o.stop(t + d + 0.1); track(o, set); oscs.push(o); });
+      vibrato(oscs, t, d, 5.5, 16, 0.25, set);
+    },
+    horn(f, t, d, v, dest, set) {   // cor : attaque cuivrée qui s'ouvre puis se referme
+      d = Math.max(0.15, d);
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 0.9; fl.frequency.setValueAtTime(300, t);
+      fl.frequency.linearRampToValueAtTime(Math.min(1800, 500 + f * 3), t + Math.min(0.25, d * 0.4)); fl.frequency.linearRampToValueAtTime(700, t + d); fl.connect(dest);
+      const g = ac.createGain(); env(g.gain, t, Math.min(0.12, d * 0.3), d, v * 0.3, { hold: true, rel: Math.min(0.4, d * 0.3) }); g.connect(fl);
+      const oscs = [];
+      [-6, 6].forEach(dt => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.detune.value = dt; o.connect(g); o.start(t); o.stop(t + d + 0.1); track(o, set); oscs.push(o); });
+      const sn = ac.createOscillator(); sn.type = 'sine'; sn.frequency.setValueAtTime(f, t); const sg = gain(0.5); sn.connect(sg); sg.connect(g); sn.start(t); sn.stop(t + d + 0.1); track(sn, set); oscs.push(sn);
+      vibrato(oscs, t, d, 5, 8, 0.35, set);
+    },
+    piano(f, t, d, v, dest, set) {
+      const dd = Math.min(Math.max(d * 1.4, 1), 4);
+      [[1, 1, 1], [2, 0.42, 0.7], [3, 0.2, 0.5], [4, 0.1, 0.35], [5, 0.05, 0.25]].forEach(([r, a, k]) => O(r === 1 ? 'triangle' : 'sine', f * r * (1 + 0.0004 * r * r), t, dd * k, dest, { vol: v * 0.36 * a, a: 0.003, set }));
+      N(t, 0.02, dest, { type: 'bandpass', f: Math.min(6000, f * 6), q: 1, vol: v * 0.05, set });
+    },
+    celesta(f, t, d, v, dest, set) {
+      O('sine', f, t, 1.8, dest, { vol: v * 0.42, a: 0.002, set }); O('sine', f * 2, t, 1.0, dest, { vol: v * 0.12, a: 0.002, set }); O('sine', f * 4, t, 0.6, dest, { vol: v * 0.08, a: 0.002, set });
+    },
   };
+  /** vibrato qui s'installe après `delay` secondes (comme un vrai musicien) */
+  function vibrato(oscs, t, d, rate, cents, delay, set) {
+    if (d < 0.35) return;
+    const l = ac.createOscillator(); l.frequency.value = rate * (0.94 + Math.random() * 0.12);
+    const lg = ac.createGain(); lg.gain.setValueAtTime(0, t); lg.gain.setValueAtTime(0, t + Math.min(delay, d * 0.4)); lg.gain.linearRampToValueAtTime(cents, t + Math.min(d * 0.7, delay + 0.3));
+    l.connect(lg); oscs.forEach(o => lg.connect(o.detune)); l.start(t); l.stop(t + d + 0.1); track(l, set);
+  }
+  function crash(t, dest, v, set) {
+    N(t, 2.4, dest, { type: 'highpass', f: 4200, vol: 0.14 * v, a: 0.003, set });
+    N(t, 1.1, dest, { type: 'bandpass', f: 7500, q: 0.7, vol: 0.07 * v, a: 0.003, set });
+  }
   function drum(kit, voice, t, vel, dest, set) {
     const v = vel;
     if (kit === 'taiko') {
@@ -680,6 +747,11 @@ window.G = window.G || {};
       else if (voice === 't') O('sine', 90, t, 0.5, dest, { f2: 45, vol: 0.6 * v, a: 0.003, set });
       else if (voice === 's') N(t, 0.25, dest, { type: 'lowpass', f: 900, f2: 300, vol: 0.4 * v, set });
       else N(t, 0.03, dest, { type: 'bandpass', f: 4000, q: 2, vol: 0.08 * v, set });
+    } else if (kit === 'epic') {   // v6 : percussions orchestrales (grosse caisse, timbales, caisse claire ample)
+      if (voice === 'k') { O('sine', 64, t, 0.55, dest, { f2: 34, vol: 0.8 * v, a: 0.003, set }); N(t, 0.22, dest, { type: 'lowpass', f: 260, vol: 0.4 * v, set }); }
+      else if (voice === 't') { O('sine', 98, t, 0.8, dest, { f2: 88, vol: 0.6 * v, a: 0.004, set }); O('sine', 147, t, 0.5, dest, { f2: 140, vol: 0.22 * v, a: 0.004, set }); N(t, 0.08, dest, { type: 'lowpass', f: 900, vol: 0.2 * v, set }); }
+      else if (voice === 's') { N(t, 0.35, dest, { type: 'bandpass', f: 1400, q: 0.8, vol: 0.42 * v, set }); O('triangle', 190, t, 0.12, dest, { f2: 140, vol: 0.28 * v, set }); }
+      else N(t, 0.06, dest, { type: 'bandpass', f: 7000, q: 1.5, vol: 0.08 * v, set });
     } else {   // bone
       if (voice === 'k') { O('sine', 170, t, 0.18, dest, { f2: 80, vol: 0.7 * v, a: 0.002, set }); O('triangle', 340, t, 0.08, dest, { vol: 0.2 * v, set }); }
       else if (voice === 't') O('triangle', 700, t, 0.07, dest, { f2: 420, vol: 0.4 * v, a: 0.001, set });
@@ -738,6 +810,56 @@ window.G = window.G || {};
     observatoire: Object.assign({}, STYLES.glace, { root: 33, scale: SC.hun, bpm: 38, rev: 'cathedrale', wet: 0.95, pad: 'pad', drone: 'sub', droneVol: 0.4, lead: 'bell', leadProb: 0.1, acc: { inst: 'music_box', p: 0.12, vol: 0.14 }, kit: 'deep' }),
     foire: Object.assign({}, STYLES.asile, { root: 45, scale: SC.harm, bpm: 72, rev: 'pierre', pad: 'organ_det', lead: 'music_box', leadProb: 0.4, acc: { inst: 'bell', p: 0.2, vol: 0.16 }, hits: { kit: 'bone', pat: 'x...x...x...x...', vel: 0.4 } }),
   });
+  // ---------------- v6 : thèmes composés (menu, camp) ----------------
+  // accords : [notes de la nappe], basse ; mélodie : [mesure, pas (16e), note MIDI, durée en pas]
+  const tri = (r, q) => (q === 'm' ? [r, r + 3, r + 7] : q === 'd' ? [r, r + 3, r + 6] : [r, r + 4, r + 7]);
+  const SONG_MENU = {   // « Éveil » — la mineur, épique et mélancolique
+    bars: [[tri(57, 'm'), 45], [tri(53, 'M'), 41], [tri(60, 'M'), 48], [tri(55, 'M'), 43], [tri(57, 'm'), 45], [tri(53, 'M'), 41], [tri(50, 'm').map(n => n + 12), 38], [tri(52, 'M').map(n => n + 12), 40]].map(([ch, bass]) => ({ ch, bass })),
+    mel: [[0, 0, 76, 6], [0, 6, 74, 2], [0, 8, 72, 4], [0, 12, 71, 2], [0, 14, 72, 2],
+      [1, 0, 69, 8], [1, 8, 72, 4], [1, 12, 77, 4],
+      [2, 0, 76, 6], [2, 6, 74, 2], [2, 8, 76, 4], [2, 12, 79, 4],
+      [3, 0, 74, 12], [3, 12, 71, 4],
+      [4, 0, 76, 6], [4, 6, 74, 2], [4, 8, 72, 4], [4, 12, 76, 4],
+      [5, 0, 81, 8], [5, 8, 79, 4], [5, 12, 77, 4],
+      [6, 0, 77, 4], [6, 4, 76, 4], [6, 8, 74, 4], [6, 12, 72, 4],
+      [7, 0, 71, 6], [7, 6, 72, 2], [7, 8, 71, 4], [7, 12, 68, 4]],
+    pad: 'ensemble', padVol: 0.2, bassInst: 'cello', bassVol: 0.22, melInst: 'flute', melVol: 0.3, melInst2: 'horn', mel2Oct: -12, mel2Vol: 0.26,
+    arp: { inst: 'harp', vol: 0.13, pat: 'x.x.x.x.x.x.x.x.' }, choir2: true, hits: { kit: 'epic', pat: 'x.......x.......', vel: 0.4 }, crash: true,
+  };
+  const SONG_CAMP = {   // « Le feu de camp » — ré dorien, chaleureux
+    bars: [[tri(50, 'm'), 38], [tri(55, 'M'), 43], [tri(48, 'M').map(n => n + 12), 36], [tri(50, 'm'), 38], [tri(53, 'M'), 41], [tri(48, 'M').map(n => n + 12), 36], [tri(52, 'm'), 40], [tri(57, 'm'), 45]].map(([ch, bass]) => ({ ch, bass })),
+    mel: [[0, 0, 69, 4], [0, 4, 74, 4], [0, 8, 76, 4], [0, 12, 77, 4],
+      [1, 0, 76, 6], [1, 6, 74, 2], [1, 8, 71, 8],
+      [2, 0, 72, 4], [2, 4, 76, 4], [2, 8, 79, 6], [2, 14, 77, 2],
+      [3, 0, 76, 4], [3, 4, 74, 12],
+      [4, 0, 77, 4], [4, 4, 81, 4], [4, 8, 79, 4], [4, 12, 77, 4],
+      [5, 0, 76, 6], [5, 6, 72, 2], [5, 8, 67, 8],
+      [6, 0, 71, 4], [6, 4, 76, 4], [6, 8, 74, 4], [6, 12, 71, 4],
+      [7, 0, 69, 8], [7, 8, 72, 4], [7, 12, 76, 4]],
+    pad: 'pad', padVol: 0.22, bassInst: 'cello', bassVol: 0.18, melInst: 'flute', melVol: 0.26, melInst2: 'wood', mel2Oct: 0, mel2Vol: 0.3,
+    arp: { inst: 'pluck', vol: 0.15, pat: 'x..x..x.x..x..x.' }, hits: null,
+  };
+  [SONG_MENU, SONG_CAMP].forEach(S => { S.at = {}; S.mel.forEach(e => { (S.at[e[0] + ':' + e[1]] = S.at[e[0] + ':' + e[1]] || []).push(e); }); });
+  Object.assign(STYLES.menu, { song: SONG_MENU, bpm: 72, rev: 'cathedrale', wet: 0.55 });
+  Object.assign(STYLES.camp, { song: SONG_CAMP, bpm: 84, rev: 'foret', wet: 0.4 });
+  // ---------------- v6 : orchestration de chaque ambiance de donjon ----------------
+  const UPG = {
+    chateau: { chordTones: [0, 2, 4], mel: 'harpsi', mel2: 'cello', arp2: { inst: 'harpsi', vol: 0.06, pat: 'x...x...x...x...' }, exBass: 'cello' },
+    foret: { chordTones: [0, 2, 4], pad: 'ensemble', padVol: 0.2, mel: 'flute', mel2: 'cello', arp2: { inst: 'harp', vol: 0.12, pat: 'x.x.x.x.x.x.x.x.' }, exBass: 'sub' },
+    catacombes: { chordTones: [0, 2, 4], mel: 'celesta', mel2: 'cello', arp2: { inst: 'celesta', vol: 0.06, pat: 'x.......x.......' }, exBass: 'sub' },
+    temple: { chordTones: [0, 2, 4], pad: 'ensemble', mel: 'horn', mel2: 'flute', arp2: { inst: 'pluck', vol: 0.1, pat: 'x.xx.x.xx.xx.x.x' }, exBass: 'bass', kit: 'epic' },
+    abime: { chordTones: [0, 2, 4], pad: 'ensemble', padVol: 0.22, mel: 'horn', mel2: 'cello', exBass: 'sub', kit: 'epic' },
+    mine: { chordTones: [0, 2, 4], pad: 'ensemble', mel: 'pluck', mel2: 'cello', arp2: { inst: 'pluck', vol: 0.1, pat: 'x..x..x.x..x..x.' }, exBass: 'sub' },
+    cathedrale: { chordTones: [0, 2, 4, 6], mel: 'choir', mel2: 'celesta', arp2: { inst: 'harp', vol: 0.08, pat: 'x...x...x...x...' } },
+    glace: { chordTones: [0, 2, 4], pad: 'ensemble', mel: 'flute', mel2: 'celesta', arp2: { inst: 'celesta', vol: 0.09, pat: 'x.x.x.x.x.x.x.x.' } },
+    asile: { chordTones: [0, 2, 4], mel: 'piano', mel2: 'music_box', arp2: { inst: 'piano', vol: 0.06, pat: 'x...x...x...x...' } },
+    dungeon_default: { chordTones: [0, 2, 4], pad: 'ensemble', mel: 'cello', mel2: 'flute', arp2: { inst: 'harp', vol: 0.1, pat: 'x.x.x.x.x.x.x.x.' }, kit: 'epic' },
+    bibliotheque: { chordTones: [0, 2, 4], mel: 'harpsi', mel2: 'celesta', arp2: { inst: 'harpsi', vol: 0.06, pat: 'x...x.x.x...x...' } },
+    jardin: { chordTones: [0, 2, 4], mel: 'flute', mel2: 'choir', arp2: { inst: 'harp', vol: 0.1, pat: 'x.x...x.x.x...x.' } },
+    observatoire: { chordTones: [0, 2, 4], mel: 'celesta', mel2: 'choir', arp2: { inst: 'celesta', vol: 0.08, pat: 'x...x...x.x.x...' } },
+    foire: { chordTones: [0, 2, 4], mel: 'music_box', mel2: 'piano', arp2: { inst: 'piano', vol: 0.07, pat: 'x...x.x.x...x.x.' } },
+  };
+  Object.keys(UPG).forEach(k => { if (STYLES[k]) Object.assign(STYLES[k], UPG[k]); });
   const STYLE_KEYS = [
     ['bibliotheque', ['bibliotheque', 'biblio', 'grimoire']], ['glace', ['necropole']], ['jardin', ['jardin', 'serre']],
     ['observatoire', ['observatoire', 'astre', 'etoile']], ['foire', ['foire', 'pantin', 'cirque', 'fete$']],
@@ -778,6 +900,9 @@ window.G = window.G || {};
     if (kw(tk, ['araign', 'insect', 'ruche', 'essaim'])) { st.bpm += 14; st.kit = 'bone'; }
     if (kw(tk, ['spectr', 'fantom', 'ombre', 'ame$', 'revenant', 'banshee'])) { st.lead = 'choir'; st.pad = 'choir'; st.rev = 'cathedrale'; }
     if (kw(tk, ['kraken', 'eau', 'noye', 'leviathan', 'maree', 'hydre'])) { st.pad = 'organ_wet'; st.rev = 'caverne'; st.lead = 'bell'; }
+    // v6 : orchestre de boss (accords complets, mélodie au cor, ostinato de cordes, grosses percussions)
+    st.chordTones = [0, 2, 4]; st.mel = st.lead === 'choir' ? 'choir' : 'horn'; st.mel2 = 'ensemble'; st.ostinato = true;
+    if (st.kit !== 'metal' && st.kit !== 'bone') st.kit = 'epic';
     return (bossCache[id] = st);
   }
   function resolveStyle(id) {
@@ -804,6 +929,7 @@ window.G = window.G || {};
     const L = {};
     ['base', 'tens', 'combat', 'boss'].forEach(k => { L[k] = gain(k === 'base' ? 1 : 0); L[k].connect(out); });
     const inst = { id, key: rs.key, st, out, wet, L, srcs: new Set(), step: 0, nextT: ac.currentTime + 0.12, rng: mulberry(hash(id) ^ 0x9e3779b9), tempoMul: 1, dead: false, tgt: { tens: 0, combat: 0, boss: 0 } };
+    if (st.mel) inst.motifs = makeMotifs(mulberry(hash(rs.key) ^ 0x51ed27), st);
     const t = ac.currentTime, f = Math.max(0.05, fin(fade, 2.5));
     out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(1, t + f);
     setReverb(st.rev);
@@ -825,21 +951,109 @@ window.G = window.G || {};
     while (olds.length > 3) freeMusic(olds[0]);
   }
   const on = (s, i) => s.charAt(i & 15) === 'x';
+  // ---------------- v6 : composition ----------------
+  const RHY = ['x...x...x.x.x...', 'x.....x.x...x...', 'x...x.x.x.......', 'x..x..x.x...x...', 'x.x.x...x...x...', 'x...x...x...x.x.', 'x.......x.x.x.x.', 'x..x..x...x.x...'];
+  /** deux motifs (A et B) de 2 mesures, propres à chaque ambiance : rythme + contour mélodique */
+  function makeMotifs(r, st) {
+    const mk = (startDeg, endDeg) => {
+      const ev = []; let d = startDeg;
+      for (let b = 0; b < 2; b++) {
+        const pat = RHY[(r() * RHY.length) | 0], hits = [];
+        for (let k = 0; k < 16; k++) if (pat.charAt(k) === 'x') hits.push(k);
+        hits.forEach((s0, k) => {
+          const nx = k + 1 < hits.length ? hits[k + 1] : 16;
+          if (ev.length) { const u = r(); d += u < 0.36 ? 1 : u < 0.72 ? -1 : u < 0.86 ? 2 : u < 0.95 ? -2 : (r() < 0.5 ? 4 : -3); }
+          d = clamp(d, -3, 8);
+          ev.push({ s: b * 16 + s0, l: Math.max(1, nx - s0), d });
+        });
+      }
+      if (ev.length) { ev[ev.length - 1].d = endDeg; ev[ev.length - 1].l = Math.max(ev[ev.length - 1].l, 4); }
+      return ev;
+    };
+    const A = mk([0, 2, 4][(r() * 3) | 0], 4), A2 = A.map(e => Object.assign({}, e)); if (A2.length) A2[A2.length - 1].d = 0;
+    const B = mk([4, 5, 7][(r() * 3) | 0], 2);
+    return { A, A2, B };
+  }
+  /** nappe : renversement le plus proche de l'accord précédent (conduite des voix) */
+  function voiceLead(prev, tones, lo) {
+    const pcs = tones.map(n => ((n % 12) + 12) % 12);
+    let best = null, bs = 1e9;
+    for (let inv = 0; inv < pcs.length; inv++) for (let sh = -12; sh <= 12; sh += 12) {
+      const order = pcs.slice(inv).concat(pcs.slice(0, inv)), v = []; let base = lo + sh;
+      for (const pc of order) { let n = base + ((pc - base) % 12 + 12) % 12; if (v.length && n <= v[v.length - 1]) n += 12; v.push(n); base = n + 1; }
+      if (v[0] < lo - 5 || v[v.length - 1] > lo + 19) continue;
+      const sc = prev ? v.reduce((a, n, k) => a + Math.abs(n - prev[Math.min(k, prev.length - 1)]), 0) : Math.abs(v[0] - lo);
+      if (sc < bs) { bs = sc; best = v; }
+    }
+    return best || tones;
+  }
+  function snapToChord(st, deg, d) {
+    let best = d, bd = 99;
+    (st.chordTones || [0, 2, 4]).forEach(c => { for (let o = -14; o <= 14; o += 7) { const x = deg + c + o, dd = Math.abs(x - d); if (dd < bd) { bd = dd; best = x; } } });
+    return best;
+  }
+  function scheduleSong(m, i, t, sd) {
+    const st = m.st, S = st.song, p = i & 15, bar = i >> 4, nb = S.bars.length, b = bar % nb, pass = Math.floor(bar / nb), set = m.srcs, g = m.L.base;
+    const B = S.bars[b], beat = sd * 4, barDur = sd * 16, hum = () => rnd(0, 0.006);
+    if (p === 0) {
+      B.ch.forEach(n => INST[S.pad](mtof(n), t, barDur * 1.03, S.padVol, g, set));
+      INST[S.bassInst || 'sub'](mtof(B.bass), t, barDur * 0.97, S.bassVol || 0.24, g, set);
+      if (S.choir2 && pass % 2 === 1 && b % 2 === 0) INST.choir(mtof(B.ch[1] + 12), t, barDur * 2, 0.14, g, set, 'a');
+      if (S.crash && b === 0 && pass > 0) crash(t, g, 0.6, set);
+    }
+    if (S.arp && on(S.arp.pat, p)) {
+      const notes = B.ch.concat(B.ch.map(n => n + 12)), k = (p >> 1) % notes.length, up = (bar & 1) ? notes.length - 1 - k : k;
+      INST[S.arp.inst](mtof(notes[up] + 12), t + hum(), beat * 1.6, S.arp.vol * (0.85 + Math.random() * 0.25), g, set);
+    }
+    const ev = S.at[b + ':' + p];
+    if (ev && !(pass === 0 && S.introBars && b < S.introBars)) {
+      const second = pass % 2 === 1, inst = second ? (S.melInst2 || S.melInst) : S.melInst;
+      ev.forEach(e => INST[inst](mtof(e[2] + (second ? (S.mel2Oct || 0) : 0)), t + hum(), sd * e[3] * 1.04, second ? (S.mel2Vol || S.melVol) : S.melVol, g, set));
+    }
+    if (S.hits && pass > 0 && on(S.hits.pat, p)) drum(S.hits.kit, p === 0 ? 'k' : 't', t, S.hits.vel, g, set);
+  }
   function scheduleStep(m, i, t, sd) {
+    if (m.st.song) { scheduleSong(m, i, t, sd); return; }
     const st = m.st, p = i & 15, bar = i >> 4, set = m.srcs, r = m.rng;
     const gB = m.L.base, gT = m.L.tens, gC = m.L.combat, gX = m.L.boss;
     const lvT = m.tgt.tens, lvC = m.tgt.combat, lvX = m.tgt.boss;
     const deg = st.prog[bar % st.prog.length], barDur = sd * 16, beat = sd * 4;
     // ---- BASE : nappes, drone, arpège, mélodie, accents, percussions rituelles ----
     if (p === 0) {
-      (st.chord || [0, 4]).forEach((c, k) => INST[st.pad](mtof(degNote(st, deg + c) + (k ? 12 : 0)), t, barDur * 1.05, st.padVol || 0.2, gB, set));
+      if (st.chordTones) {
+        const lo = st.root + (st.root < 44 ? 24 : 12) - 2;
+        m.voicing = voiceLead(m.voicing, st.chordTones.map(c => degNote(st, deg + c)), lo);
+        m.voicing.forEach(n => INST[st.pad](mtof(n), t, barDur * 1.05, (st.padVol || 0.2) * 0.85, gB, set));
+        if (st.exBass && lvC < 0.3) INST[st.exBass](mtof(degNote(st, deg) - (st.root < 44 ? 0 : 12)), t, barDur * 0.95, 0.2, gB, set);
+      } else (st.chord || [0, 4]).forEach((c, k) => INST[st.pad](mtof(degNote(st, deg + c) + (k ? 12 : 0)), t, barDur * 1.05, st.padVol || 0.2, gB, set));
       if (st.drone && bar % 2 === 0) INST[st.drone](mtof(degNote(st, deg) - 12), t, barDur * 2.1, st.droneVol || 0.25, gB, set);
+    }
+    // v6 : arpège doux sur les notes de l'accord (exploration)
+    if (st.arp2 && m.voicing && on(st.arp2.pat, p) && lvC < 0.6) {
+      const nn = m.voicing.concat(m.voicing.map(n => n + 12)), k = (p >> 1) % nn.length, up = (bar & 1) ? nn.length - 1 - k : k;
+      INST[st.arp2.inst](mtof(nn[up] + 12), t + rnd(0, 0.006), beat * 1.6, st.arp2.vol * (1 - lvC * 0.6) * (0.85 + r() * 0.25), gB, set);
+    }
+    // v6 : vraie mélodie en phrases (intro · A · B · A' · respiration), au lieu de notes au hasard
+    if (st.mel && m.motifs) {
+      const sec = bar % 16, mo = sec >= 4 && sec < 6 ? m.motifs.A : sec >= 6 && sec < 8 ? m.motifs.A2 : sec >= 8 && sec < 10 ? m.motifs.B : sec >= 10 && sec < 12 ? m.motifs.A2 : null;
+      if (mo || (st.boss && sec < 4)) {
+        const loc = ((sec & 1) ? 16 : 0) + p, motif = mo || m.motifs.B;
+        for (let k = 0; k < motif.length; k++) {
+          const e = motif[k]; if (e.s !== loc) continue;
+          let d = e.d;
+          if ((e.s & 7) === 0) d = snapToChord(st, deg, d);
+          const shift = Math.round(((st.boss ? 66 : 72) - (st.root + 7)) / 12) * 12;
+          const inst = (sec >= 8 && sec < 10 && st.mel2) ? st.mel2 : st.mel;
+          const midi = degNote(st, d) + shift;
+          INST[inst](mtof(midi), t + rnd(0, 0.006), sd * e.l * 1.05, (st.melVol || 0.24) * (st.boss ? 0.75 : 1) * (1 - lvC * 0.45) * (0.9 + r() * 0.15), st.boss ? gX : gB, set);
+        }
+      }
     }
     if (st.arp && on(st.arp.pat, p)) {
       const ch = st.chord || [0, 2, 4];
       INST[st.arp.inst](mtof(degNote(st, deg + ch[(i >> 1) % ch.length]) + 12 + ((p & 4) ? 12 : 0)), t, beat, st.arp.vol, gB, set);
     }
-    if (st.lead && (p & 1) === 0 && r() < (st.leadProb || 0.1) / (st.boss ? 3 : 1)) {
+    if (!st.mel && st.lead && (p & 1) === 0 && r() < (st.leadProb || 0.1) / (st.boss ? 3 : 1)) {
       INST[st.lead](mtof(degNote(st, deg + [0, 1, 2, 3, 4, 2, 5][(r() * 7) | 0]) + 12 * (st.leadOct || 0)), t, sd * (2 + ((r() * 4) | 0)), st.leadVol || 0.25, gB, set);
     }
     if (st.acc && p === ((bar * 5 + 3) & 15) && r() < st.acc.p) INST[st.acc.inst](mtof(degNote(st, deg + ((r() * 5) | 0)) + 12 * (st.acc.hi || 1)), t + rnd(0, sd), beat * 2, st.acc.vol, gB, set);
@@ -868,6 +1082,11 @@ window.G = window.G || {};
       if ((p & 1) === 0) drum(st.kit, 'h', t, 0.6, gC, set);
       if (on(bpat, p)) INST.bass(mtof(degNote(st, deg) - 12 + (p === 14 ? 7 : 0)), t, sd * 1.6, 0.3, gC, set);
       if (p === 0 || (p === 10 && bar % 2)) INST[st.stab || 'brass'](mtof(degNote(st, deg) + 12), t, beat * 1.2, 0.2, gC, set);
+      // v6 : cymbale en début de phrase, roulement de toms avant, ostinato de cordes, la musique « respire » sur la grosse caisse
+      if (p === 0 && bar % 4 === 0) crash(t, gC, 0.5, set);
+      if (bar % 4 === 3 && p >= 12) drum(st.kit, 't', t, 0.5 + (p - 12) * 0.12, gC, set);
+      if ((p & 1) === 0 && m.voicing) { const nn = [m.voicing[0], m.voicing[0] + 12, m.voicing[1] || m.voicing[0] + 7, m.voicing[0] + 12]; INST.stacc(mtof(nn[(p >> 1) & 3]), t, sd * 1.4, 0.09 * lvC, gC, set); }
+      if (on(kp, p) && lvC > 0.5) { const gb = m.L.base.gain; gb.setTargetAtTime(0.62, t, 0.01); gb.setTargetAtTime(1, t + 0.06, 0.09); }
     }
     // ---- BOSS : riff, nappe de cuivres/chœur ----
     if (lvX > 0.03) {
@@ -877,6 +1096,9 @@ window.G = window.G || {};
       if ((p & 1) === 0) { const k = rf[(p >> 1) & 7]; if (k != null) INST[st.lead === 'choir' ? 'brass' : st.lead](mtof(degNote(st, deg + k) + 12), t, sd * 1.8, 0.22, gX, set); }
       if (p % 4 === 2) drum(st.kit, 't', t, 0.45, gX, set);
       if (bar % 4 === 3 && p >= 12) drum(st.kit, 's', t, 0.7, gX, set);
+      if (st.ostinato && m.voicing) { const nn = [m.voicing[0] - 12, m.voicing[0], m.voicing[0] - 12, m.voicing[2] || m.voicing[0] + 7]; INST.stacc(mtof(nn[p & 3]), t, sd * 0.9, 0.065, gX, set); }
+      if (p % 4 === 0 && bar % 2 === 1) INST.choir(mtof((m.voicing ? m.voicing[p >> 2 & 1 ? 2 : 0] || m.voicing[0] : degNote(st, deg) + 12)), t, beat * 0.9, 0.085, gX, set, p % 8 ? 'o' : 'a');
+      if (bar % 8 === 7 && p >= 8) drum('epic', 't', t, 0.35 + (p - 8) * 0.06, gX, set);
     }
   }
   function pump(until) {

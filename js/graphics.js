@@ -2295,6 +2295,54 @@ window.G = window.G || {};
   // v5 : registre de thèmes/architectures supplémentaires : G.GFX.registerTheme(id, {theme:{...THEMES-like}, build(opts) -> room})
   const EXTRA_THEMES = {};
   function registerTheme(id, def) { EXTRA_THEMES[id] = def; if (def && def.theme) THEMES[id] = def.theme; }
+  // ------------------------------------------------------------------ brouillard de l'autre côté des murs (partagé par tous les thèmes)
+  let FOG_PUFF;
+  function fogPuffTex() {
+    if (FOG_PUFF !== undefined) return FOG_PUFF;
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d'); if (!g) return (FOG_PUFF = null);
+      const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.42)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      FOG_PUFF = new T.CanvasTexture(c);
+    } catch (e) { FOG_PUFF = null; }
+    return FOG_PUFF;
+  }
+  // o : { half, bg, sky, color, outer, outerMat, glow, opacity, rnd, count }
+  function outerFog(group, owned, anims, o) {
+    const tex = fogPuffTex(); if (!tex) return null;
+    const h = o.half || 14, rnd = o.rnd || Math.random, r = (a, b) => a + rnd() * (b - a);
+    const bg = o.bg != null ? o.bg : 0x05060a, sky = o.sky != null ? o.sky : 0x8090a0;
+    let col = o.color != null ? o.color : mix(bg, sky, 0.38);
+    if (o.glow) col = mix(bg, o.outer != null ? o.outer : 0xff4a10, 0.35);
+    else if (o.outerMat && o.outerMat.color && !o.outerMat.map) o.outerMat.color.setHex(mix(o.outer != null ? o.outer : 0x050505, col, 0.55));
+    const N = o.count || 46, geo = new T.PlaneGeometry(1, 1); geo.rotateX(-HPI);
+    const mat = new T.MeshBasicMaterial({ color: col, map: tex, transparent: true, opacity: o.opacity || 0.5, depthWrite: false, fog: false });
+    const inst = new T.InstancedMesh(geo, mat, N); inst.frustumCulled = false; inst.renderOrder = 2; inst.name = 'outerFog';
+    const puffs = [], m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), sc = new T.Vector3(), pos = new T.Vector3();
+    for (let i = 0; i < N; i++) {
+      // anneau autour de la salle ; côté sud (caméra) plus loin et plus bas pour ne jamais voiler l'aire de jeu
+      const side = i % 4, u = r(-h - 10, h + 10), d = r(1.2, 12);
+      let x, z;
+      if (side === 0) { x = u; z = -h - d; } else if (side === 1) { x = h + d; z = u; } else if (side === 2) { x = -h - d; z = u; } else { x = u; z = h + 3.5 + d; }
+      puffs.push({ x, z, y: r(0.15, side === 3 ? 0.5 : 1.6), s: r(6, 13), a: rnd() * TAU, spin: r(-0.06, 0.06), ph: rnd() * TAU, k: r(0.6, 1.4) });
+    }
+    const place = (t) => {
+      for (let i = 0; i < N; i++) {
+        const f = puffs[i];
+        q.setFromAxisAngle(up, f.a + t * f.spin);
+        pos.set(f.x + Math.sin(t * 0.07 * f.k + f.ph) * 2.2, f.y, f.z + Math.cos(t * 0.06 * f.k + f.ph) * 1.6);
+        const k = f.s * (1 + 0.08 * Math.sin(t * 0.3 + f.ph)); sc.set(k, 1, k);
+        inst.setMatrixAt(i, m4.compose(pos, q, sc));
+      }
+      inst.instanceMatrix.needsUpdate = true;
+    };
+    place(0);
+    group.add(inst); owned.push(geo, mat);
+    anims.push((dt, t) => place(t));
+    return inst;
+  }
   function buildRoom(themeId, opts) {
     if (EXTRA_THEMES[themeId] && EXTRA_THEMES[themeId].build) {
       try { sweepRooms(); } catch (e) { /* rien */ }
@@ -2336,6 +2384,7 @@ window.G = window.G || {};
     outer.position.y = -0.05; outer.receiveShadow = th !== 'volcan';
     group.add(outer);
     ctx.owned.push(og, omat);
+    try { outerFog(group, ctx.owned, ctx.anims, { half, bg: (THEMES[th] || {}).bg, sky: (THEMES[th] || {}).hemiSky, outer: S.outer, outerMat: omat, glow: th === 'volcan', rnd: mulberry32(seed ^ 0xf06) }); } catch (e) { console.warn('[gfx] brouillard', e); }
 
     buildWalls(ctx);
     const door = buildDoor(ctx);
@@ -3363,6 +3412,7 @@ window.G = window.G || {};
 
   window.G.GFX = {
     THEMES,
+    outerFog,
     toon,
     addOutline,
     registerModel,
