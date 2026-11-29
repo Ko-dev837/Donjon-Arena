@@ -209,7 +209,7 @@ window.G = window.G || {};
     try {
       const d = g.getImageData(0, 0, w, h).data; let sum = 0, n = 0;
       for (let i = 0; i < d.length; i += 4 * 97) { sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n++; }
-      const L = n ? sum / n / 255 : 0, target = P.floorLum || 0.27;
+      const L = n ? sum / n / 255 : 0, target = P.floorLum || 0.23;
       if (L > target) { g.fillStyle = 'rgba(0,0,0,' + Math.min(0.62, 1 - target / L).toFixed(3) + ')'; g.fillRect(0, 0, w, h); }
     } catch (e) { /* ignore */ }
   };
@@ -219,7 +219,7 @@ window.G = window.G || {};
     G.DungeonThemes.define(id, (K) => {
       const P0 = T.P;
       const P0w = lum(P0.wall) > 0.5 ? K.shade(P0.wall, -0.3) : P0.wall;   // murs très clairs (nuages, glace) un peu assombris
-      const P = Object.assign({ rock: K.shade(P0.wall, -0.1), light: P0.accent, outer: K.shade(P0.floor, -0.6), doorFrame: K.shade(P0.wall, -0.1), doorWood: K.shade(P0.b, -0.1), doorBand: P0.c, doorKey: P0.accent, doorOpen: K.shade(P0.accent, 0.2), secret: K.shade(P0.accent, 0.3), floorC: P0.floor }, P0, { wall: P0w });
+      const P = Object.assign({ rock: K.shade(P0.wall, -0.1), light: P0.accent, outer: K.shade(P0.floor, -0.6), doorFrame: K.shade(P0.wall, -0.1), doorWood: K.shade(P0.b, -0.1), doorBand: P0.c, doorKey: P0.accent, doorOpen: K.shade(P0.accent, 0.2), secret: K.shade(P0.accent, 0.3), floorC: P0.floor }, P0, { wall: P0w, lightK: P0.lightK || 0.75 });
       const pick = (list, ctx) => list[Math.floor(ctx.rnd() * list.length)];
       const t = {
         K, P, T,
