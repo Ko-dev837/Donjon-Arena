@@ -20,81 +20,109 @@ window.G = window.G || {};
     S: ['#ffd0d0', '#ff3d3d', '#7a0710', '#ff8a8a'],
     Z: ['#fffbe0', '#ffd34a', '#9a6200', '#fff2a0'],
   };
-  const CX = 60, CY = 70;
-  const hexPts = (cx, cy, r) => [0, 1, 2, 3, 4, 5].map((i) => { const a = -Math.PI / 2 + i * Math.PI / 3; return (cx + Math.cos(a) * r).toFixed(1) + ',' + (cy + Math.sin(a) * r).toFixed(1); }).join(' ');
-  const starPts = (cx, cy, n, r1, r2, rot) => { const o = []; for (let i = 0; i < n * 2; i++) { const a = (rot || -Math.PI / 2) + i * Math.PI / n, r = i % 2 ? r2 : r1; o.push((cx + Math.cos(a) * r).toFixed(1) + ',' + (cy + Math.sin(a) * r).toFixed(1)); } return o.join(' '); };
-  const OUT = 'stroke="#090c15" stroke-width="3" stroke-linejoin="round"';
+  // ---- géométrie : viewBox carré 120×120, tout est centré sur (60, 60) = centre exact du badge (la lettre s'y place)
+  const CX = 60, CY = 60;
+  const f1 = (n) => (Math.round(n * 10) / 10).toString();
+  const hexPts = (cx, cy, r) => [0, 1, 2, 3, 4, 5].map((i) => { const a = -Math.PI / 2 + i * Math.PI / 3; return f1(cx + Math.cos(a) * r) + ',' + f1(cy + Math.sin(a) * r); }).join(' ');
+  const starPts = (cx, cy, n, r1, r2, rot) => { const o = []; for (let i = 0; i < n * 2; i++) { const a = (rot == null ? -Math.PI / 2 : rot) + i * Math.PI / n, r = i % 2 ? r2 : r1; o.push(f1(cx + Math.cos(a) * r) + ',' + f1(cy + Math.sin(a) * r)); } return o.join(' '); };
+  const OUT = 'stroke="#070a12" stroke-width="2.6" stroke-linejoin="round"';
+  const THIN = 'stroke="#070a12" stroke-width="1.8" stroke-linejoin="round"';
+  const sc = (k, cy) => 'transform="translate(60 ' + (cy || 60) + ') scale(' + k + ') translate(-60 -' + (cy || 60) + ')"';
+  const mirror = (inner) => inner + '<g transform="translate(120 0) scale(-1 1)">' + inner + '</g>';
   const defs = (c) => '<defs>'
-    + '<linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset=".45" stop-color="' + c[1] + '"/><stop offset="1" stop-color="' + c[2] + '"/></linearGradient>'
-    + '<linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[1] + '"/><stop offset="1" stop-color="' + c[2] + '"/></linearGradient>'
-    + '<radialGradient id="p" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="' + c[2] + '"/><stop offset=".55" stop-color="#0d1322"/><stop offset="1" stop-color="#05080f"/></radialGradient>'
+    + '<linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset=".48" stop-color="' + c[1] + '"/><stop offset="1" stop-color="' + c[2] + '"/></linearGradient>'
+    + '<linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[2] + '"/><stop offset="1" stop-color="#0a0e1a"/></linearGradient>'
+    + '<linearGradient id="h" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".85"/><stop offset=".5" stop-color="#ffffff" stop-opacity=".1"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>'
+    + '<radialGradient id="p" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="' + c[2] + '"/><stop offset=".6" stop-color="#0c1120"/><stop offset="1" stop-color="#05070e"/></radialGradient>'
     + '</defs>';
-  // plaque centrale où s'affiche la lettre (identique pour tous les rangs)
-  const plate = (c) => '<polygon points="' + hexPts(CX, CY, 27) + '" fill="url(#p)" stroke="' + c[3] + '" stroke-width="2.4"/>'
-    + '<polygon points="' + hexPts(CX, CY, 22.5) + '" fill="none" stroke="' + c[1] + '" stroke-opacity=".35" stroke-width="1"/>';
-  const shield = (y0) => 'M60 ' + y0 + ' L97 ' + (y0 + 12) + ' L97 70 C97 95 80 111 60 120 C40 111 23 95 23 70 L23 ' + (y0 + 12) + ' Z';
-  const wingL = 'M30 58 C20 44 9 37 1 37 C4 46 7 51 12 56 C6 57 3 61 2 67 C8 67 13 67 18 69 C13 73 11 77 11 84 C18 80 24 78 30 76 Z';
-  const wingFeathers = (c) => '<path d="M28 60 C20 52 12 47 6 45 M27 66 C19 63 12 62 6 62 M27 72 C21 72 17 74 13 77" fill="none" stroke="' + c[2] + '" stroke-width="1.6" stroke-linecap="round"/>';
-  const wings = (c, big) => {
-    const s = big ? 'transform="translate(-4 -6) scale(1.07)"' : '';
-    const one = '<g ' + s + '><path d="' + wingL + '" fill="url(#m)" ' + OUT + '/>' + wingFeathers(c) + '</g>';
-    return one + '<g transform="translate(120 0) scale(-1 1)">' + one + '</g>';
+  // plaque centrale (identique pour tous les rangs) : la lettre du rang s'affiche dessus
+  const plate = (c) => '<polygon points="' + hexPts(CX, CY, 24) + '" fill="url(#p)" stroke="' + c[3] + '" stroke-width="2.4" stroke-linejoin="round"/>'
+    + '<polygon points="' + hexPts(CX, CY, 19.5) + '" fill="none" stroke="' + c[1] + '" stroke-opacity=".45" stroke-width="1"/>';
+  // bouclier centré : y 14 → 106
+  const SHIELD = 'M60 14 L98 26 L98 56 C98 81 82 97 60 106 C38 97 22 81 22 56 L22 26 Z';
+  const shield = (c, k, cy) => '<g ' + sc(k || 1, cy) + '><path d="' + SHIELD + '" fill="url(#m)" ' + OUT + '/>'
+    + '<path d="' + SHIELD + '" fill="url(#d)" ' + sc(0.84, 60) + '/>'
+    + '<path d="M29 31 L60 21 L91 31" fill="none" stroke="url(#h)" stroke-width="2.4" stroke-linecap="round"/></g>';
+  // cadre hexagonal biseauté
+  const hexFrame = (c, r) => '<polygon points="' + hexPts(CX, CY, r) + '" fill="url(#m)" ' + OUT + '/>'
+    + '<polygon points="' + hexPts(CX, CY, r * 0.85) + '" fill="url(#d)"/>'
+    + '<polyline points="' + f1(CX - r * 0.8) + ',' + f1(CY - r * 0.42) + ' 60,' + f1(CY - r * 0.92) + ' ' + f1(CX + r * 0.8) + ',' + f1(CY - r * 0.42) + '" fill="none" stroke="url(#h)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+  // plume en forme de lentille, de la base B vers l'angle a (degrés, 180 = vers la gauche)
+  const feather = (bx, by, len, a, w) => {
+    const r = a * Math.PI / 180, dx = Math.cos(r), dy = Math.sin(r), tx = bx + dx * len, ty = by + dy * len;
+    const mx = bx + dx * len * 0.55, my = by + dy * len * 0.55, px = -dy * w, py = dx * w;
+    return 'M' + f1(bx) + ' ' + f1(by) + ' Q' + f1(mx + px) + ' ' + f1(my + py) + ' ' + f1(tx) + ' ' + f1(ty) + ' Q' + f1(mx - px) + ' ' + f1(my - py) + ' ' + f1(bx) + ' ' + f1(by) + 'Z';
   };
-  const crown = (c, y, w, gems) => {
-    const k = w / 36, X = (x) => (CX + (x - 60) * k).toFixed(1), Y = (yy) => (y + (yy - 30) * k).toFixed(1);
-    let s = '<path d="M' + X(42) + ' ' + Y(30) + ' L' + X(44) + ' ' + Y(14) + ' L' + X(52) + ' ' + Y(23) + ' L' + X(60) + ' ' + Y(8) + ' L' + X(68) + ' ' + Y(23) + ' L' + X(76) + ' ' + Y(14) + ' L' + X(78) + ' ' + Y(30) + ' Z" fill="url(#m)" ' + OUT + '/>';
-    if (gems) s += '<circle cx="' + X(60) + '" cy="' + Y(20) + '" r="' + (2.6 * k).toFixed(1) + '" fill="#ffffff"/><circle cx="' + X(48) + '" cy="' + Y(25) + '" r="' + (1.8 * k).toFixed(1) + '" fill="' + c[3] + '"/><circle cx="' + X(72) + '" cy="' + Y(25) + '" r="' + (1.8 * k).toFixed(1) + '" fill="' + c[3] + '"/>';
-    return s;
+  const wing = (c, big) => {
+    const F = big
+      ? [[38, 50, 36, 214, 9], [35, 57, 40, 198, 9.5], [34, 64, 40, 182, 9.5], [34, 71, 35, 166, 9], [36, 78, 28, 150, 8]]
+      : [[38, 54, 30, 212, 8.5], [35, 61, 33, 195, 9], [35, 68, 31, 178, 8.5], [37, 75, 25, 161, 8]];
+    let s = '';
+    F.forEach((f) => { s += '<path d="' + feather(f[0], f[1], f[2], f[3], f[4]) + '" fill="url(#m)" ' + THIN + '/>'; });
+    s += '<ellipse cx="34" cy="' + (big ? 64 : 65) + '" rx="7" ry="' + (big ? 17 : 14) + '" fill="url(#d)" ' + THIN + '/>';
+    return mirror(s);
   };
-  const shine = '<path d="M34 40 L60 31 L86 40" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>';
+  const crown = (c, y) => '<path d="M43 ' + (y + 20) + ' L44.5 ' + (y + 5) + ' L52 ' + (y + 13) + ' L60 ' + y + ' L68 ' + (y + 13) + ' L75.5 ' + (y + 5) + ' L77 ' + (y + 20) + ' Z" fill="url(#m)" ' + THIN + '/>'
+    + '<rect x="42" y="' + (y + 18) + '" width="36" height="6" rx="2" fill="url(#m)" ' + THIN + '/>'
+    + '<circle cx="60" cy="' + (y + 21) + '" r="2.2" fill="#ffffff"/><circle cx="50" cy="' + (y + 21) + '" r="1.5" fill="' + c[3] + '"/><circle cx="70" cy="' + (y + 21) + '" r="1.5" fill="' + c[3] + '"/>'
+    + '<circle cx="60" cy="' + (y + 1) + '" r="2.4" fill="' + c[3] + '" ' + THIN + '/>';
+  // ruban sous le blason (équilibre visuel des insignes couronnés)
+  const ribbon = (c) => '<path d="M30 96 L44 99 L44 109 L30 106 L35 101 Z M90 96 L76 99 L76 109 L90 106 L85 101 Z" fill="url(#d)" ' + THIN + '/>'
+    + '<path d="M42 98 Q60 104 78 98 L78 108 Q60 114 42 108 Z" fill="url(#m)" ' + THIN + '/>';
+  // couronne de lauriers (feuilles le long d'un arc)
+  const laurel = (c) => {
+    let s = '<path d="M' + f1(60 + 47 * Math.cos(1.95)) + ' ' + f1(62 + 47 * Math.sin(1.95)) + ' A47 47 0 0 1 ' + f1(60 + 47 * Math.cos(4.2)) + ' ' + f1(62 + 47 * Math.sin(4.2)) + '" fill="none" stroke="' + c[2] + '" stroke-width="2.4" stroke-linecap="round"/>';
+    for (let k = 0; k < 7; k++) {
+      const th = 2.0 + k * 0.34, ax = 60 + 47 * Math.cos(th), ay = 62 + 47 * Math.sin(th);
+      const tx = -Math.sin(th), ty = Math.cos(th), nx = Math.cos(th), ny = Math.sin(th);
+      [[0.75, 1], [-0.75, 0.85]].forEach(([q, sz]) => {
+        let dx = -tx + nx * q, dy = -ty + ny * q; const L = Math.hypot(dx, dy); dx /= L; dy /= L;
+        const cx = ax + dx * 6.5 * sz, cy = ay + dy * 6.5 * sz, rot = Math.atan2(dy, dx) * 180 / Math.PI - 90;
+        s += '<ellipse cx="' + f1(cx) + '" cy="' + f1(cy) + '" rx="' + f1(3.6 * sz) + '" ry="' + f1(8 * sz) + '" transform="rotate(' + f1(rot) + ' ' + f1(cx) + ' ' + f1(cy) + ')" fill="url(#m)" ' + THIN + '/>';
+      });
+    }
+    return mirror(s);
+  };
+  // brasier : 14 flammes légèrement inclinées autour du centre
+  const blaze = (r1, r2) => { const o = []; for (let i = 0; i < 28; i++) { const a = -Math.PI / 2 + i * Math.PI / 14 + (i % 2 ? 0 : 0.12), r = i % 2 ? r2 : r1; o.push(f1(CX + Math.cos(a) * r) + ',' + f1(CY + Math.sin(a) * r)); } return o.join(' '); };
   const ART = {
-    E: (c) => '<path d="' + shield(20) + '" fill="url(#m)" ' + OUT + '/>' + shine
-      + '<circle cx="33" cy="38" r="2.2" fill="' + c[2] + '"/><circle cx="87" cy="38" r="2.2" fill="' + c[2] + '"/><circle cx="60" cy="112" r="2.2" fill="' + c[2] + '"/>' + plate(c),
-    D: (c) => {
-      let leaves = '';
-      [[27, 108, -40], [17, 95, -22], [11, 80, -8], [10, 64, 6], [13, 49, 20], [20, 36, 34]].forEach(([x, y, r]) => { leaves += '<ellipse cx="' + x + '" cy="' + y + '" rx="5" ry="10.5" transform="rotate(' + r + ' ' + x + ' ' + y + ')" fill="url(#m)" stroke="#090c15" stroke-width="1.8"/>'; });
-      leaves += '<path d="M30 116 C14 100 8 76 18 34" fill="none" stroke="' + c[2] + '" stroke-width="2.4" stroke-linecap="round"/>';
-      return leaves + '<g transform="translate(120 0) scale(-1 1)">' + leaves + '</g>'
-        + '<path d="' + shield(22) + '" fill="url(#m)" ' + OUT + '/>' + shine + plate(c);
-    },
+    E: (c) => shield(c, 1) + '<circle cx="28.5" cy="31" r="2.3" fill="' + c[0] + '" ' + THIN + '/><circle cx="91.5" cy="31" r="2.3" fill="' + c[0] + '" ' + THIN + '/><circle cx="60" cy="99" r="2.3" fill="' + c[0] + '" ' + THIN + '/>' + plate(c),
+    D: (c) => laurel(c) + shield(c, 0.86, 60) + plate(c),
     C: (c) => {
-      const blade = (rot) => '<g transform="rotate(' + rot + ' 60 70)"><rect x="57" y="4" width="6" height="104" rx="2" fill="#dfe8f2" stroke="#090c15" stroke-width="2"/><rect x="47" y="96" width="26" height="6" rx="2" fill="url(#d)" stroke="#090c15" stroke-width="2"/><rect x="57.5" y="102" width="5" height="14" rx="2" fill="' + c[2] + '" stroke="#090c15" stroke-width="1.6"/></g>';
-      return blade(-38) + blade(38)
-        + '<polygon points="' + hexPts(CX, CY, 41) + '" fill="url(#m)" ' + OUT + '/>'
-        + '<polygon points="60,16 67,27 60,34 53,27" fill="#ffffff" stroke="#090c15" stroke-width="2"/>' + plate(c);
+      const blade = (rot) => '<g transform="rotate(' + rot + ' 60 60)"><path d="M60 2 L65 12 L65 84 L55 84 L55 12 Z" fill="#e8eff7" ' + THIN + '/>'
+        + '<path d="M60 11 V80" stroke="#93a6bd" stroke-width="1.6"/>'
+        + '<rect x="44" y="84" width="32" height="7" rx="2.5" fill="url(#m)" ' + THIN + '/><rect x="56.5" y="91" width="7" height="13" rx="1.5" fill="' + c[2] + '" ' + THIN + '/>'
+        + '<circle cx="60" cy="107.5" r="4.8" fill="url(#m)" ' + THIN + '/></g>';
+      return blade(-45) + blade(45) + hexFrame(c, 35)
+        + '<polygon points="60,24 64,29.5 60,35 56,29.5" fill="#ffffff" ' + THIN + '/>' + plate(c);
     },
-    B: (c) => '<polygon points="' + starPts(CX, CY, 8, 56, 38) + '" fill="url(#d)" ' + OUT + '/>'
-      + '<polygon points="' + starPts(CX, CY, 8, 48, 40, -Math.PI / 2 + Math.PI / 8) + '" fill="' + c[3] + '" fill-opacity=".35"/>'
-      + '<polygon points="' + hexPts(CX, CY, 38) + '" fill="url(#m)" ' + OUT + '/>'
-      + '<circle cx="60" cy="25" r="3.4" fill="#ffffff" stroke="#090c15" stroke-width="1.6"/>' + plate(c),
-    A: (c) => wings(c, false)
-      + '<path d="' + shield(30) + '" fill="url(#m)" ' + OUT + '/>' + crown(c, 32, 34, true)
-      + '<path d="M36 48 L60 40 L84 48" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>' + plate(c),
-    S: (c) => '<path d="M60 0 C68 10 70 16 66 22 C72 20 74 14 74 10 C80 20 76 30 68 34 L52 34 C44 30 40 20 46 10 C46 14 48 20 54 22 C50 16 52 10 60 0 Z" fill="' + c[3] + '" stroke="#090c15" stroke-width="2"/>'
-      + wings(c, true)
-      + '<path d="' + shield(30) + '" fill="url(#m)" ' + OUT + '/>' + crown(c, 33, 38, true)
-      + '<path d="M36 48 L60 40 L84 48" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>' + plate(c),
-    Z: (c) => '<polygon points="' + starPts(CX, CY, 16, 62, 40) + '" fill="' + c[3] + '" fill-opacity=".85" stroke="#090c15" stroke-width="2"/>'
-      + '<circle cx="60" cy="70" r="44" fill="none" stroke="' + c[0] + '" stroke-width="2" stroke-dasharray="3 5"/>'
-      + wings(c, true)
-      + '<polygon points="' + hexPts(CX, CY, 40) + '" fill="url(#m)" ' + OUT + '/>'
-      + '<polygon points="' + hexPts(CX, CY, 34) + '" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.6"/>'
-      + crown(c, 31, 42, true) + plate(c),
+    B: (c) => '<polygon points="' + starPts(CX, CY, 8, 57, 40) + '" fill="url(#m)" ' + OUT + '/>'
+      + '<polygon points="' + starPts(CX, CY, 8, 50, 41) + '" fill="url(#d)" fill-opacity=".55"/>'
+      + hexFrame(c, 38)
+      + '<circle cx="60" cy="27.5" r="3.2" fill="#ffffff" ' + THIN + '/><circle cx="60" cy="92.5" r="2.6" fill="' + c[3] + '" ' + THIN + '/>' + plate(c),
+    A: (c) => wing(c, false) + ribbon(c) + shield(c, 0.8, 62) + crown(c, 8) + plate(c),
+    S: (c) => '<polygon points="' + blaze(58, 44) + '" fill="' + c[3] + '" ' + THIN + '/>'
+      + '<polygon points="' + blaze(49, 40) + '" fill="#ffd2a0" fill-opacity=".55"/>'
+      + wing(c, true) + ribbon(c) + shield(c, 0.8, 62) + crown(c, 9) + plate(c),
+    Z: (c) => '<polygon points="' + starPts(CX, CY, 16, 59, 43) + '" fill="' + c[3] + '" fill-opacity=".9" ' + THIN + '/>'
+      + '<circle cx="60" cy="60" r="47" fill="none" stroke="' + c[0] + '" stroke-width="1.6" stroke-dasharray="2.5 4"/>'
+      + wing(c, true) + hexFrame(c, 38) + crown(c, 4)
+      + '<polygon points="' + hexPts(CX, CY, 31) + '" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.2"/>' + plate(c),
   };
   function svg(r) {
     const k = ORDER.indexOf(r) >= 0 ? r : 'E', c = PAL[k];
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130">' + defs(c) + ART[k](c) + '</svg>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' + defs(c) + ART[k](c) + '</svg>';
   }
   const uri = (r) => 'url("data:image/svg+xml,' + encodeURIComponent(svg(r)).replace(/'/g, '%27') + '")';
 
   // ---------------------------------------------------------------- styles
   function injectCSS() {
     if (typeof document === 'undefined' || document.getElementById('rank-emblems-css')) return;
-    let css = '.ds-rank{font-weight:800;font-size:calc(var(--sz) * .36);padding-top:calc(var(--sz) * .08);color:#fff;'
+    let css = '.ds-rank{width:var(--sz)!important;height:var(--sz)!important;padding:0!important;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;line-height:1;font-weight:800;font-size:calc(var(--sz) * .34);color:#fff;'
       + 'text-shadow:0 0 6px var(--rk),0 0 2px #000,0 2px 0 rgba(0,0,0,.75)}'
       + '.ds-rank::before{clip-path:none!important;-webkit-clip-path:none!important;inset:0!important;background:var(--rk-art) center/contain no-repeat!important;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}'
       + '.ds-rank::after{display:none!important}'
-      + '.ds-rank--xs{font-size:calc(var(--sz) * .4)}.ds-rank--xl,.ds-rank--lg{letter-spacing:.02em}'
+      + '.ds-rank--xs{font-size:calc(var(--sz) * .42)}.ds-rank--xl,.ds-rank--lg{letter-spacing:.02em}'
       + '.ds-rank[data-rank="A"]::before,.ds-rank[data-rank="S"]::before{filter:drop-shadow(0 0 4px var(--rk)) drop-shadow(0 2px 3px rgba(0,0,0,.55))}'
       + '.ds-rank[data-rank="Z"]::before{filter:drop-shadow(0 0 6px #ffd34a) drop-shadow(0 2px 3px rgba(0,0,0,.55));animation:rkZ 3.2s ease-in-out infinite}'
       + '@keyframes rkZ{0%,100%{filter:drop-shadow(0 0 4px #ffd34a) drop-shadow(0 2px 3px rgba(0,0,0,.55))}50%{filter:drop-shadow(0 0 12px #fff0a0) drop-shadow(0 2px 3px rgba(0,0,0,.55))}}';
