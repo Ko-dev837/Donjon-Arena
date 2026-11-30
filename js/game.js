@@ -1655,9 +1655,30 @@ window.G = window.G || {};
       const dx = inp.mouseWorld.x - p.pos.x, dz = inp.mouseWorld.z - p.pos.z;
       if (dx * dx + dz * dz > 0.04) return norm2(dx, dz);
     }
-    const e = nearestEnemy(p.pos.x, p.pos.z, autoRange || 16);
+    const e = assistTarget(p, autoRange);
     if (e) return norm2(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
     return { x: p.face.x, z: p.face.z };
+  }
+  /** Aide à la visée (nerf de l'« aimbot ») : seulement un ennemi visible (pas à travers les murs),
+   *  à portée raisonnable et dans un cône de ±60° devant le héros — il faut s'orienter vers sa cible. */
+  const AIM_MAX = 11, AIM_COS = Math.cos(60 * Math.PI / 180);
+  function assistTarget(p, autoRange) {
+    const maxD = Math.min(AIM_MAX, autoRange || AIM_MAX);
+    const fx = p.face ? p.face.x : 0, fz = p.face ? p.face.z : 1, fl = Math.hypot(fx, fz) || 1;
+    const list = targetables();
+    let best = null, bs = 1e9;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (e.hidden || e.untargetable) continue;
+      const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d > maxD + (e.r || 0.5) || d < 1e-3) continue;
+      const cos = (dx * fx + dz * fz) / (d * fl);
+      if (cos < AIM_COS && d > 1.6) continue;                 // hors du cône (sauf ennemi collé au héros)
+      if (segmentBlocked(p.pos.x, p.pos.z, e.pos.x, e.pos.z)) continue;
+      const score = d * (1.6 - cos);                          // préfère ce qui est droit devant, puis le plus proche
+      if (score < bs) { bs = score; best = e; }
+    }
+    return best;
   }
   function lookAt(dir, hold) {
     const p = run.player;

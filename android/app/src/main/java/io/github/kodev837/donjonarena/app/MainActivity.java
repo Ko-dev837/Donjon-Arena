@@ -6,9 +6,12 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -18,7 +21,21 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialException;
 import androidx.webkit.WebViewAssetLoader;
+
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+
+import org.json.JSONObject;
+
+import java.util.concurrent.Executor;
 
 /**
  * Donjon Arena 3D : le jeu complet est embarqué dans l'APK (dossier assets/www)
@@ -110,6 +127,59 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new NativeBridge(), "DonjonNative");
+    }
+
+    /** Pont appelé par le jeu (js/net/online.js) : connexion Google native. */
+    private class NativeBridge {
+        @JavascriptInterface
+        public String platform() { return "android"; }
+
+        @JavascriptInterface
+        public void googleSignIn(final String webClientId) {
+            runOnUiThread(() -> startGoogleSignIn(webClientId));
+        }
+    }
+
+    private void startGoogleSignIn(String webClientId) {
+        if (webClientId == null || webClientId.isEmpty()) { sendGoogleResult(null, "client-id-manquant"); return; }
+        try {
+            CredentialManager cm = CredentialManager.create(this);
+            GetSignInWithGoogleOption opt = new GetSignInWithGoogleOption.Builder(webClientId).build();
+            GetCredentialRequest req = new GetCredentialRequest.Builder().addCredentialOption(opt).build();
+            Handler main = new Handler(Looper.getMainLooper());
+            Executor ex = main::post;
+            cm.getCredentialAsync(this, req, null, ex, new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                @Override
+                public void onResult(GetCredentialResponse res) {
+                    Credential c = res.getCredential();
+                    if (c instanceof CustomCredential && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(c.getType())) {
+                        try {
+                            GoogleIdTokenCredential g = GoogleIdTokenCredential.createFrom(((CustomCredential) c).getData());
+                            sendGoogleResult(g.getIdToken(), null);
+                        } catch (Exception e) {
+                            sendGoogleResult(null, "jeton-invalide");
+                        }
+                    } else {
+                        sendGoogleResult(null, "type-inattendu");
+                    }
+                }
+
+                @Override
+                public void onError(GetCredentialException e) {
+                    sendGoogleResult(null, e.getClass().getSimpleName() + ": " + e.getMessage());
+                }
+            });
+        } catch (Exception e) {
+            sendGoogleResult(null, "erreur: " + e.getMessage());
+        }
+    }
+
+    private void sendGoogleResult(String idToken, String error) {
+        if (web == null) return;
+        String js = "window.__nativeGoogle&&window.__nativeGoogle(" + JSONObject.quote(idToken == null ? "" : idToken) + ","
+                + JSONObject.quote(error == null ? "" : error) + ")";
+        web.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
     }
 
     private void hideSystemBars() {

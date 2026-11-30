@@ -3138,45 +3138,153 @@ window.G = window.G || {};
   }
 
   // ---------- Coffre ----------
+  // ---------- Coffre : ouverture animée (anticipation → couvercle qui saute → faisceau, pièces, onde) ----------
+  //  userData.chomp (posé par le jeu si le coffre « mange » l'or) → variante mimique : dents et morsures.
+  const chestSfx = (n) => { try { if (G.sfx && G.sfx.play) G.sfx.play(n); } catch (_) { /* rien */ } };
+  const easeOutBack = (x) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
   function makeChest() {
     const g = new T.Group();
-    g.add(tMesh(G_BOX, 0x8a4b1c, [0, 0.42, 0], [1.5, 0.8, 1.05]));
-    g.add(tMesh(G_BOX, 0xd8a43a, [0, 0.42, 0], [1.56, 0.12, 1.1]));
-    for (const x of [-0.62, 0.62]) g.add(tMesh(G_BOX, 0xd8a43a, [x, 0.42, 0], [0.12, 0.84, 1.1]));
+    const body = new T.Group(); g.add(body);           // tout ce qui se tasse / tremble
+    body.add(tMesh(G_BOX, 0x8a4b1c, [0, 0.42, 0], [1.5, 0.8, 1.05]));
+    body.add(tMesh(G_BOX, 0xd8a43a, [0, 0.42, 0], [1.56, 0.12, 1.1]));
+    for (const x of [-0.62, 0.62]) body.add(tMesh(G_BOX, 0xd8a43a, [x, 0.42, 0], [0.12, 0.84, 1.1]));
+    // lueur dorée à l'intérieur (visible quand le couvercle s'ouvre)
+    const innerMat = new T.MeshBasicMaterial({ color: 0xffd860, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false });
+    const inner = new T.Mesh(G_BOX, innerMat); inner.position.set(0, 0.8, 0); inner.scale.set(1.3, 0.04, 0.86); inner.userData.noOutline = true; body.add(inner);
+    // dents de mimique (cachées)
+    const teeth = new T.Group(); teeth.visible = false;
+    for (let k = 0; k < 6; k++) { const tth = tMesh(G_CONE4, 0xf4ecd8, [-0.55 + k * 0.22, 0.9, 0.5], [0.07, 0.2, 0.07]); teeth.add(tth); }
+    body.add(teeth);
     const lid = new T.Group();
     lid.position.set(0, 0.82, -0.52);
     const lidTop = tMesh(G_CYL, 0xa65a22, [0, 0, 0.52], [0.53, 1.5, 0.53], [0, 0, HPI]);
     lidTop.scale.set(0.53, 1.5, 0.53);
     lid.add(lidTop);
     lid.add(tMesh(G_BOX, 0xd8a43a, [0, 0.1, 0.52], [0.14, 0.6, 1.12]));
-    const lock = tMesh(G_BOX, 0xffd84a, [0, -0.05, 1.07], [0.26, 0.3, 0.1]);
-    lock.material = toon(0xffd84a, { emissive: 0x6a4800 });
+    const lidTeeth = new T.Group(); lidTeeth.visible = false;
+    for (let k = 0; k < 6; k++) lidTeeth.add(tMesh(G_CONE4, 0xf4ecd8, [-0.55 + k * 0.22, -0.12, 1.0], [0.07, 0.2, 0.07], [Math.PI, 0, 0]));
+    lid.add(lidTeeth);
+    const lockMat = toon(0xffd84a, { emissive: 0x6a4800 });
+    const lock = new T.Mesh(G_BOX, lockMat); lock.position.set(0, -0.05, 1.07); lock.scale.set(0.26, 0.3, 0.1);
     lid.add(lock);
-    g.add(lid);
+    body.add(lid);
     // halo doré au sol + étincelles qui tournent
-    const halo = bMesh(new T.CircleGeometry(1.5, 28), 0xffd54a, 0.28, true, [0, 0.04, 0]);
-    halo.rotation.x = -HPI;
+    const haloMat = new T.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: 0.28, blending: T.AdditiveBlending, depthWrite: false });
+    const halo = new T.Mesh(new T.CircleGeometry(1.5, 28), haloMat); halo.position.set(0, 0.04, 0); halo.rotation.x = -HPI; halo.userData.noOutline = true;
     g.add(halo);
     const sparks = new T.Group();
-    for (let i = 0; i < 6; i++) {
-      const s = bMesh(G_OCTA, 0xfff2a0, 1, true, [Math.cos(i / 6 * TAU) * 1.1, 1.2, Math.sin(i / 6 * TAU) * 1.1], [0.09, 0.14, 0.09]);
-      sparks.add(s);
-    }
+    for (let k = 0; k < 6; k++) sparks.add(bMesh(G_OCTA, 0xfff2a0, 1, true, [Math.cos(k / 6 * TAU) * 1.1, 1.2, Math.sin(k / 6 * TAU) * 1.1], [0.09, 0.14, 0.09]));
     g.add(sparks);
     addOutline(g, 0.035);
+    // --- effets de l'ouverture (créés après le contour : pas de contour noir dessus)
+    const beamMat = new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const beam = new T.Mesh(new T.CylinderGeometry(0.95, 0.55, 5, 18, 1, true), beamMat); beam.position.set(0, 3.3, 0); beam.visible = false; g.add(beam);
+    const ringMat = new T.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const ring = new T.Mesh(new T.RingGeometry(0.8, 1.05, 40), ringMat); ring.rotation.x = -HPI; ring.position.y = 0.06; ring.visible = false; g.add(ring);
+    // « lumière » sans PointLight (ajouter une lumière recompilerait tous les matériaux de la scène) : flaque lumineuse au sol
+    const poolMat = new T.MeshBasicMaterial({ color: 0xffc860, map: fogPuffTex(), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false });
+    const pool = new T.Mesh(new T.PlaneGeometry(7, 7), poolMat); pool.rotation.x = -HPI; pool.position.y = 0.07; g.add(pool);
+    const light = { color: poolMat.color, set intensity(v) { this._i = v; poolMat.opacity = Math.max(0, Math.min(0.85, v * 0.24)); }, get intensity() { return this._i || 0; } };
+    const loot = new T.Group(); loot.visible = false; g.add(loot);
+    const parts = [];
+    const GEMS = [0x46b6ff, 0xb44dff, 0x39e08c, 0xff4d6a];
+    for (let k = 0; k < 18; k++) {
+      const gem = k >= 14;
+      const m = gem ? tMesh(G_OCTA, GEMS[k - 14], [0, 0, 0], [0.17, 0.26, 0.17]) : tMesh(G_CYL, 0xffd24a, [0, 0, 0], [0.2, 0.05, 0.2]);
+      m.userData.noOutline = true; loot.add(m);
+      parts.push({ m, gem, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, bounced: 0, s: gem ? 1 : 1 });
+    }
     g.userData.lid = lid;
     g.userData.halo = halo;
-    const st = { open: 0, target: 0 };
+    const st = { open: 0, target: 0, t0: -1, last: nowSec(), phase: 'idle', mimic: false };
     g.userData.chestState = st;
+    const launch = () => {
+      loot.visible = true;
+      parts.forEach((q, k) => {
+        const a = Math.random() * TAU, sp = 1.4 + Math.random() * 2.4;
+        q.m.position.set((Math.random() - 0.5) * 0.6, 0.9, (Math.random() - 0.5) * 0.4);
+        q.vx = Math.cos(a) * sp; q.vz = Math.sin(a) * sp * 0.8 + 0.6; q.vy = 5 + Math.random() * 3.2 + (q.gem ? 1 : 0);
+        q.sx = (Math.random() - 0.5) * 18; q.sy = (Math.random() - 0.5) * 14; q.bounced = 0; q.m.scale.multiplyScalar(1);
+        q.base = q.m.scale.clone();
+      });
+    };
     // animation autonome (pas besoin d'update externe)
     lidTop.onBeforeRender = () => {
-      const t = nowSec();
-      st.open += (st.target - st.open) * 0.12;
-      lid.rotation.x = -st.open * 1.9;
-      sparks.rotation.y = t * 1.2;
-      sparks.visible = st.target === 0;
-      sparks.position.y = Math.sin(t * 3) * 0.12;
-      halo.material.opacity = 0.2 + Math.sin(t * 4) * 0.08;
+      const now = nowSec(), dt = Math.min(0.05, Math.max(0, now - st.last)); st.last = now;
+      if (st.target && st.t0 < 0) { st.t0 = now; st.phase = 'wind'; chestSfx('chestCreak'); }
+      const t = st.t0 < 0 ? 0 : now - st.t0;
+      sparks.visible = st.phase === 'idle';
+      if (st.phase === 'idle') {
+        // attente : le coffre « respire » et le couvercle frémit de temps en temps
+        sparks.rotation.y = now * 1.2; sparks.position.y = Math.sin(now * 3) * 0.12;
+        haloMat.opacity = 0.2 + Math.sin(now * 4) * 0.08;
+        const k = now % 2.6;
+        lid.rotation.x = k < 0.35 ? -Math.abs(Math.sin(k * 28)) * 0.07 : 0;
+        body.scale.set(1, 1 + Math.sin(now * 2.4) * 0.015, 1);
+        return;
+      }
+      if (st.phase === 'wind') {
+        // anticipation : tassement + tremblement + serrure qui chauffe
+        const k = Math.min(1, t / 0.32);
+        body.scale.set(1 + 0.06 * k, 1 - 0.09 * k, 1 + 0.06 * k);
+        body.rotation.z = Math.sin(t * 70) * 0.045 * k;
+        lid.rotation.x = -Math.abs(Math.sin(t * 40)) * 0.08;
+        lockMat.emissive.setHex(0xffb020); lockMat.emissiveIntensity = 0.6 + k * 1.6;
+        haloMat.opacity = 0.28 + k * 0.3;
+        if (t >= 0.32) {
+          body.rotation.z = 0;
+          st.mimic = !!(g.userData.chomp);
+          if (st.mimic) { st.phase = 'mimic'; teeth.visible = lidTeeth.visible = true; light.color.setHex(0x9a4dff); chestSfx('mimic'); }
+          else { st.phase = 'burst'; beam.visible = ring.visible = true; launch(); chestSfx('chestPop'); setTimeout(() => chestSfx('coins'), 260); lock.userData.v = { x: 0, y: 4.5, z: 3.2 }; }
+        }
+        return;
+      }
+      const u = t - 0.32;
+      if (st.phase === 'mimic') {
+        // le coffre était une mimique : il mord, saute et vire au violet
+        const bite = u < 1.4 ? (0.5 + 0.5 * Math.sin(u * 19)) : Math.max(0, 1 - (u - 1.4) * 3);
+        lid.rotation.x = -bite * 0.95;
+        g.position.y = u < 1.4 ? Math.abs(Math.sin(u * 9)) * 0.28 : 0;
+        body.scale.set(1, 1 + bite * 0.06, 1);
+        body.rotation.z = u < 1.4 ? Math.sin(u * 23) * 0.06 : 0;
+        light.intensity = u < 1.4 ? 1.6 + Math.sin(u * 19) * 0.6 : Math.max(0, light.intensity - dt * 3);
+        haloMat.color.setHex(0x8a3aff); haloMat.opacity = u < 1.6 ? 0.45 : Math.max(0, haloMat.opacity - dt);
+        lockMat.emissive.setHex(0x8a3aff);
+        return;
+      }
+      // trésor : le couvercle saute (rebond), la serrure s'envole, faisceau, onde et pluie de pièces
+      const lk = Math.min(1, u / 0.36);
+      lid.rotation.x = -2.05 * easeOutBack(lk) + (u > 0.36 ? Math.min(0.15, (u - 0.36) * 0.6) : 0);
+      const sq = Math.max(0, 1 - u / 0.45);
+      body.scale.set(1 - 0.05 * sq, 1 + 0.14 * Math.sin(Math.min(1, u / 0.45) * Math.PI) , 1 - 0.05 * sq);
+      if (lock.visible) {
+        const v = lock.userData.v; lock.position.x += v.x * dt; lock.position.y += v.y * dt; lock.position.z += v.z * dt; v.y -= 14 * dt;
+        lock.rotation.x += dt * 12; lock.rotation.z += dt * 9;
+        const s = Math.max(0, 1 - u / 0.7); lock.scale.set(0.26 * s, 0.3 * s, 0.1 * s); if (s <= 0) lock.visible = false;
+      }
+      innerMat.opacity = Math.min(0.95, u * 4) * (u > 2 ? 0.6 + Math.sin(now * 3) * 0.1 : 1);
+      light.intensity = u < 0.25 ? u / 0.25 * 3.4 : Math.max(0.7, 3.4 - (u - 0.25) * 1.6) + (u > 2 ? Math.sin(now * 5) * 0.12 : 0);
+      if (beam.visible) {
+        const bk = u < 0.2 ? u / 0.2 : Math.max(0, 1 - (u - 0.2) / 1.9);
+        beamMat.opacity = 0.5 * bk; beam.scale.set(0.7 + 0.3 * bk, 0.25 + Math.min(1, u * 3) * 0.75, 0.7 + 0.3 * bk); beam.rotation.y += dt * 1.5;
+        if (bk <= 0 && u > 0.5) beam.visible = false;
+      }
+      if (ring.visible) {
+        const rk = Math.min(1, u / 0.6); ring.scale.setScalar(0.5 + rk * 3.6); ringMat.opacity = 0.75 * (1 - rk); if (rk >= 1) ring.visible = false;
+      }
+      haloMat.opacity = Math.max(0.12, 0.58 - u * 0.25);
+      if (loot.visible) {
+        let alive = 0;
+        parts.forEach((q) => {
+          const m = q.m; if (!m.visible) return;
+          q.vy -= 14 * dt; m.position.x += q.vx * dt; m.position.y += q.vy * dt; m.position.z += q.vz * dt;
+          m.rotation.x += q.sx * dt; m.rotation.y += q.sy * dt;
+          if (m.position.y < 0.06) { m.position.y = 0.06; if (q.bounced < 2) { q.vy = -q.vy * 0.38; q.vx *= 0.6; q.vz *= 0.6; q.bounced++; } else { q.vy = q.vx = q.vz = 0; q.sx *= 0.9; q.sy *= 0.9; } }
+          const fade = u > 2.2 ? Math.max(0, 1 - (u - 2.2) / 0.6) : 1;
+          m.scale.copy(q.base).multiplyScalar(fade); if (fade <= 0) m.visible = false; else alive++;
+        });
+        if (!alive) loot.visible = false;
+      }
     };
     return g;
   }

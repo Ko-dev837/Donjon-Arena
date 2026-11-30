@@ -22,5 +22,6 @@ G.FIREBASE_CONFIG = {
   storageBucket: 'donjon-arena.firebasestorage.app',              // facultatif
   messagingSenderId: '250736793345',          // facultatif
   appId: '1:250736793345:web:ec492aa1679253a358ad00',                      // ex. '1:123456789:web:abcdef'
+  googleWebClientId: '',          // appli Android : « ID client Web » (Authentication → Google → Configuration du SDK Web) ; vide = lu automatiquement
   sdkVersion: '10.12.2',          // version du SDK « compat » chargée depuis gstatic.com
 };

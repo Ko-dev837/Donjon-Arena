@@ -71,6 +71,19 @@ window.G = window.G || {};
       try { fn(e); } catch (err) { console.error('[UI]', err); }
     });
   }
+  /** Bouton fiable au doigt pendant le jeu : réagit dès que le doigt se lève (pointerup / touchend),
+   *  sans dépendre du « click » que certains téléphones perdent au-dessus du canvas ; un seul déclenchement. */
+  function pressTap(el, fn) {
+    if (!el) return;
+    let down = false, last = 0;
+    const fire = (e) => { const t = Date.now(); if (t - last < 450) return; last = t; if (e && e.cancelable) e.preventDefault(); try { fn(e); } catch (err) { console.error('[UI]', err); } };
+    el.style.touchAction = 'manipulation';
+    el.addEventListener('pointerdown', (e) => { down = true; e.stopPropagation(); });
+    el.addEventListener('pointerup', (e) => { if (down) { down = false; e.stopPropagation(); fire(e); } });
+    el.addEventListener('pointercancel', () => { down = false; });
+    el.addEventListener('touchend', (e) => { e.stopPropagation(); fire(e); }, { passive: false });
+    el.addEventListener('click', (e) => fire(e));
+  }
   const cache = new WeakMap();
   function setText(el, v) {
     if (!el) return;
@@ -1609,9 +1622,9 @@ window.G = window.G || {};
     box.innerHTML = `<div class="coach-bubble ds-anim-pop" role="note"><div class="coach-head"><span class="coach-ico">${ico(s.icon, 18)}</span><b>${esc(s.title)}</b><span class="coach-n">${coachStep + 1}/${coachSteps.length}</span></div><p>${esc(s.text)}</p><div class="coach-btns"><button type="button" class="ds-btn ds-btn--ghost ds-btn--sm coach-skip">Passer</button><button type="button" class="ds-btn ds-btn--primary ds-btn--sm coach-ok">${coachStep + 1 < coachSteps.length ? 'Suivant' : 'Compris'}</button></div></div>`;
     box.classList.add('on');
     const bub = box.firstChild;
-    ['pointerdown', 'touchstart', 'mousedown'].forEach(ev => bub.addEventListener(ev, e => e.stopPropagation()));
-    bub.querySelector('.coach-ok').addEventListener('click', () => { sfx('click'); nextCoach(); });
-    bub.querySelector('.coach-skip').addEventListener('click', () => { sfx('click'); hideCoach(); setCoachDone(); });
+    ['pointerdown', 'touchstart', 'mousedown'].forEach(ev => bub.addEventListener(ev, e => { e.stopPropagation(); clearTimeout(coachT); }));
+    pressTap(bub.querySelector('.coach-ok'), () => { sfx('click'); nextCoach(); });
+    pressTap(bub.querySelector('.coach-skip'), () => { sfx('click'); hideCoach(); setCoachDone(); });
     // position près de la cible
     const tgt = s.at ? $(s.at) : null;
     const vw = window.innerWidth, vh = window.innerHeight;

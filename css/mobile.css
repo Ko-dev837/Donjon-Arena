@@ -130,3 +130,9 @@
   .camp-main .rk-sg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .camp-main .rk-sg .ds-stat { padding: 3px 0; font-size: 12px; }
 }
+
+/* bulles du tuto en donjon : boutons assez grands pour le pouce */
+@media (pointer: coarse) {
+  .coach-btns { gap: 8px; }
+  .coach-btns .ds-btn { min-height: 40px; padding: 0 16px; font-size: 12px; }
+}

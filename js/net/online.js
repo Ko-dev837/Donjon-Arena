@@ -105,7 +105,7 @@ window.G = window.G || {};
     const base = 'https://www.gstatic.com/firebasejs/' + v + '/';
     for (const m of ['app', 'auth', 'firestore', 'database']) await loadScript(base + 'firebase-' + m + '-compat.js');
     if (!window.firebase || !firebase.initializeApp) throw new Error('SDK Firebase absent après chargement');
-    const c = Object.assign({}, CFG()); delete c.enabled; delete c.sdkVersion;
+    const c = Object.assign({}, CFG()); delete c.enabled; delete c.sdkVersion; delete c.googleWebClientId;
     const app = firebase.apps && firebase.apps.length ? firebase.app() : firebase.initializeApp(c);
     fb = { app, auth: firebase.auth(), fs: firebase.firestore(), rtdb: firebase.database() };
     return fb;
@@ -160,8 +160,38 @@ window.G = window.G || {};
   // ------------------------------------------------------------------
   // AUTH (Firebase)
   // ------------------------------------------------------------------
+  // Appli Android (APK) : Google interdit sa page de connexion dans les WebView → connexion native
+  // (Credential Manager, js ↔ MainActivity.NativeBridge), puis Firebase avec le jeton Google obtenu.
+  const nativeApp = () => !!(window.DonjonNative && typeof window.DonjonNative.googleSignIn === 'function');
+  async function googleWebClientId() {
+    const c = CFG();
+    if (c.googleWebClientId) return c.googleWebClientId;
+    try {
+      const r = await fetch('https://www.googleapis.com/identitytoolkit/v3/relyingparty/getProjectConfig?key=' + encodeURIComponent(c.apiKey));
+      const j = await r.json();
+      const g = (j.idpConfig || []).find((x) => /google/i.test(x.provider || '') && x.clientId);
+      if (g) return g.clientId;
+    } catch (_) { /* rien */ }
+    return null;
+  }
+  async function nativeSignIn() {
+    const cid = await googleWebClientId();
+    if (!cid) { O.error = 'Connexion Google indisponible dans l’appli (identifiant client manquant).'; changed('error'); return false; }
+    const res = await new Promise((done) => {
+      const t = setTimeout(() => done({ e: 'délai dépassé' }), 120000);
+      window.__nativeGoogle = (tok, err) => { clearTimeout(t); done({ t: tok, e: err }); };
+      try { window.DonjonNative.googleSignIn(cid); } catch (e) { clearTimeout(t); done({ e: String(e && e.message || e) }); }
+    });
+    if (!res.t) {
+      if (!/Cancel/i.test(res.e || '')) { O.error = 'Connexion Google impossible (' + (res.e || 'inconnue') + ').'; changed('error'); }
+      return false;
+    }
+    try { await fb.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(res.t)); return true; }
+    catch (e) { O.error = 'Connexion impossible (' + ((e && e.code) || (e && e.message)) + ').'; changed('error'); return false; }
+  }
   O.signIn = async function () {
     if (O.mode !== 'firebase' || !fb) { toast('Mode en ligne non configuré.'); return false; }
+    if (nativeApp()) return nativeSignIn();
     const prov = new firebase.auth.GoogleAuthProvider();
     try { await fb.auth.signInWithPopup(prov); return true; }
     catch (e) {
