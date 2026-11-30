@@ -1,0 +1,132 @@
+/* =====================================================================
+   Donjon Arena 3D — css/mobile.css : menus du camp compacts sur téléphone
+   · 6 onglets principaux + « Plus » (feuille avec les autres pages)
+   · à l'horizontale : onglets en rail vertical à gauche (toute la hauteur pour le contenu)
+   · pages plus denses : moins de marges, cartes et textes plus compacts
+   Chargé en dernier ; préfixe .camp-main pour passer devant le CSS injecté par les panneaux.
+   ===================================================================== */
+
+/* ---------------- feuille « Plus » ---------------- */
+.camp-more { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; pointer-events: auto;
+  background: rgba(3, 5, 12, 0); transition: background .18s ease; }
+.camp-more.open { background: rgba(3, 5, 12, .62); }
+.cm-sheet { width: 100%; max-width: 560px; padding: 12px 12px calc(12px + var(--sa-b)); border-radius: 18px 18px 0 0;
+  background: linear-gradient(180deg, var(--ds-bg-2), var(--ds-bg-1)); box-shadow: inset 0 1px 0 var(--ds-line-strong), 0 -14px 40px rgba(0, 0, 0, .5);
+  transform: translateY(100%); transition: transform .2s var(--ds-ease); }
+.camp-more.open .cm-sheet { transform: none; }
+.cm-head { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 10px; }
+.cm-head b { font: 700 13px/1 var(--ds-font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--ds-text-2); }
+.cm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cm-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 70px; padding: 8px 4px;
+  border: 0; border-radius: 12px; cursor: pointer; color: var(--ds-text-2); background: rgba(var(--ds-line-rgb), .06); box-shadow: inset 0 0 0 1px var(--ds-line);
+  touch-action: manipulation; }
+.cm-item:active { transform: scale(.96); }
+.cm-item.on { color: var(--ds-text); background: rgba(var(--ds-accent-rgb), .15); box-shadow: inset 0 0 0 1px rgba(var(--ds-accent-rgb), .6); }
+.cm-ico { display: flex; color: var(--ds-accent); }
+.cm-ico svg { width: 24px; height: 24px; }
+.cm-lbl { max-width: 100%; font: 600 10.5px/1.15 var(--ds-font-display); letter-spacing: .04em; text-transform: uppercase; text-align: center; overflow-wrap: anywhere; }
+.cm-item .ct-badge { position: absolute; top: 6px; right: calc(50% - 24px); }
+.cm-item .ct-badge.dot { top: 8px; right: calc(50% - 18px); }
+
+/* barre du bas compacte : tous les onglets tiennent sans défiler */
+.camp-tabs.is-compact { overflow-x: hidden; }
+.camp-tabs.is-compact .ctab { flex: 1 1 0; min-width: 0; max-width: none; }
+
+/* ---------------- densité commune (téléphone, les deux sens) ---------------- */
+@media (max-width: 899px), (max-height: 520px) {
+  .camp-main { padding-top: 8px; padding-bottom: 14px; }
+  .camp-panel-head { margin: 0 0 8px; gap: 8px; }
+  .cph-title { font-size: 14px; letter-spacing: .1em; }
+  .camp-main .ds-section-title { margin-top: 10px; margin-bottom: 6px; }
+  .camp-main .ds-card { padding: 10px; }
+
+  /* portails : cartes deux fois moins hautes */
+  .camp-main .pt-grid { gap: 8px; }
+  .camp-main .pt-card { padding: 10px; gap: 8px; }
+  .camp-main .pt-main { gap: 6px; }
+  .camp-main .pt-row { gap: 10px; }
+  .camp-main .pt-vx { width: 58px; height: 58px; }
+  .camp-main .pt-vx .ds-rank { right: -6px; bottom: -5px; --sz: 22px; }
+  .camp-main .pt-name { font-size: 15px; }
+  .camp-main .pt-body { gap: 3px; }
+  .camp-main .pt-info { flex-direction: row; flex-wrap: wrap; gap: 2px 14px; }
+  .camp-main .pt-info .ds-stat { flex: 0 0 auto; padding: 0; gap: 6px; font-size: 12px; }
+  .camp-main .pt-info .ds-stat__label { gap: 5px; color: var(--ds-text-3); }
+  .camp-main .pt-info .ds-stat__label svg { width: 13px; height: 13px; }
+  .camp-main .pt-go { min-height: 38px; }
+  .camp-main .pt-banner { margin: -10px -10px 0; padding: 6px 12px; }
+
+  /* héros / rang (progression) */
+  .camp-main .rk-wrap { gap: 10px; padding-bottom: 10px; }
+  .camp-main .rk-panel { padding: 10px; }
+  .camp-main .rk-req { padding: 6px 8px; }
+
+  /* onglet Rangs */
+  .camp-main .rkx-panel { gap: 8px; }
+  .camp-main .rkx-hero { padding: 10px; gap: 10px; }
+  .camp-main .rkx-card { padding: 9px; gap: 9px; }
+  .camp-main .rkx-desc { margin: 2px 0 4px; }
+}
+
+/* ---------------- téléphone à l'horizontale : rail vertical ---------------- */
+@media (max-height: 520px) and (orientation: landscape) {
+  .camp { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "head head" "tabs main"; }
+  .camp-tabs, .camp-tabs.is-compact { flex-direction: column; justify-content: flex-start; align-self: stretch; gap: 2px; margin: 4px 0 0;
+    overflow-x: hidden; overflow-y: auto; width: calc(62px + var(--sa-l)); padding: 2px 3px max(4px, var(--sa-b)) calc(var(--sa-l) + 3px); border-radius: 0;
+    background: transparent; box-shadow: inset -1px 0 0 var(--ds-line); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .camp-tabs .ctab, .camp-tabs.is-compact .ctab { flex: 0 0 auto; width: 56px; min-width: 56px; max-width: 56px; min-height: 42px; padding: 3px 2px; gap: 2px; }
+  .camp-tabs .ctab .ct-lbl-s { font-size: 9px; }
+  .camp-tabs .ctab::before { left: 0; right: auto; top: 20%; bottom: 20%; width: 3px; height: auto; border-radius: 0 3px 3px 0; transform: scaleY(0); }
+  .camp-tabs .ctab.on::before { transform: scaleY(1); }
+  .camp-main { padding: 6px calc(var(--sa-r) + 8px) 10px 8px; }
+  .camp-panel-head { margin-bottom: 6px; }
+
+  .camp-main .pt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .camp-main .rk-heros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .camp-main .rk-heros > .rk-hero, .camp-main .rk-heros > .rk-stats { grid-column: 1 / -1; }
+
+  .camp-more { align-items: center; }
+  .cm-sheet { max-width: 600px; border-radius: 16px; padding: 12px; margin: 0 12px; }
+  .cm-item { min-height: 58px; }
+}
+
+/* ---------------- petit portrait ---------------- */
+@media (max-width: 899px) and (orientation: portrait) {
+  .camp-tabs.is-compact .ctab { min-height: 50px; }
+}
+
+/* ---------------- pages longues : grilles plus serrées ---------------- */
+@media (max-width: 899px), (max-height: 520px) {
+  /* succès : lignes compactes, plusieurs colonnes dès que la largeur le permet */
+  .camp-main .rk-alist { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 6px; }
+  .camp-main .rk-ach { padding: 7px 9px; gap: 9px; animation: none; }
+  .camp-main .rk-ach .rk-ai { width: 34px; height: 34px; border-radius: 10px; font-size: 17px; }
+  .camp-main .rk-ach .rk-at { gap: 2px; }
+  .camp-main .rk-ach .rk-an2 { font-size: 13px; }
+  .camp-main .rk-ach .rk-ad { font-size: 11.5px; line-height: 1.25; }
+  .camp-main .rk-ach .rk-rw .ds-chip { min-height: 20px; padding: 0 6px; font-size: 10.5px; }
+  .camp-main .rk-tcards { gap: 6px; }
+
+  /* dons : collection en petites cartes */
+  .camp-main .tl-head { margin-bottom: 8px; gap: 6px; }
+  .camp-main .tl-stat { padding: 6px 10px; gap: 8px; }
+  .camp-main .tl-stat b { font-size: 18px; }
+  .camp-main .tl-panel { padding: 8px; margin-bottom: 8px; }
+  .camp-main .tl-slots { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
+  .camp-main .tl-slot { min-height: 56px; }
+  .camp-main .tl-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
+  .camp-main .tl-card { min-height: 108px; padding: 7px 3px 6px; gap: 3px; }
+  .camp-main .tl-card .tl-ico { width: 36px; height: 36px; }
+  .camp-main .tl-cn { font-size: 11px; min-height: 24px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .camp-main .tl-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; align-items: start; }
+  .camp-main .tl-top > * { margin-bottom: 0; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .camp-main .tl-main { grid-template-columns: minmax(0, 1fr) 230px; gap: 8px; }
+  .camp-main .tl-grid { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
+  .camp-main .tl-card { min-height: 100px; }
+  .camp-main .rk-sg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .camp-main .rk-sg .ds-stat { padding: 3px 0; font-size: 12px; }
+}

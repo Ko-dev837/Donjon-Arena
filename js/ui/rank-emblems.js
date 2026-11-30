@@ -133,27 +133,29 @@ window.G = window.G || {};
 
   // ---------------------------------------------------------------- onglet « Rangs »
   const RANKS_PANEL_CSS = ''
-    + '.rk-panel{display:flex;flex-direction:column;gap:12px}'
-    + '.rk-hero{display:flex;gap:14px;align-items:center;padding:14px;border-radius:16px;background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--rkc) 28%,transparent),rgba(10,14,26,.85) 60%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rkc) 45%,transparent)}'
-    + '.rk-hero .rk-big .ds-rank{--sz:84px}'
-    + '.rk-hero h3{margin:0;font-family:var(--ds-font-display);font-size:20px;color:#fff}.rk-hero p{margin:4px 0 0;color:var(--ds-text-2,#b8c0d8);font-size:13px;line-height:1.35}'
-    + '.rk-next{margin-top:8px;display:flex;flex-direction:column;gap:5px}'
-    + '.rk-req{display:grid;grid-template-columns:18px 1fr auto;gap:6px;align-items:center;font-size:12.5px;color:var(--ds-text-2,#b8c0d8)}.rk-req i{font-style:normal;font-weight:800;color:#7a8299}.rk-req.ok i{color:#4fd17a}.rk-req.ok span{color:#e8ecf8}'
-    + '.rk-req b{font-family:var(--ds-font-display);font-size:11.5px;color:#e8ecf8}'
-    + '.rk-bar{grid-column:2/4;height:4px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}.rk-bar>span{display:block;height:100%;background:var(--rkc);border-radius:3px}'
-    + '.rk-ladder{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}'
-    + '.rk-card{position:relative;display:flex;gap:12px;padding:12px;border-radius:14px;background:rgba(12,16,30,.82);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}'
-    + '.rk-card.cur{box-shadow:inset 0 0 0 2px var(--rkc),0 0 18px color-mix(in srgb,var(--rkc) 40%,transparent)}'
-    + '.rk-card.lock{opacity:.72}.rk-card.lock .rk-em{filter:grayscale(.75) brightness(.8)}'
-    + '.rk-em .ds-rank{--sz:56px}.rk-body{min-width:0;flex:1}'
-    + '.rk-ttl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.rk-ttl b{font-family:var(--ds-font-display);font-size:15px;color:#fff}.rk-ttl small{color:var(--rkc);font-weight:700;font-size:12px}'
-    + '.rk-st{margin-left:auto;font-size:10.5px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:#b8c0d8}'
-    + '.rk-card.done .rk-st{background:rgba(79,209,122,.16);color:#7dffa8}.rk-card.cur .rk-st{background:var(--rkc);color:#0a0d16}'
-    + '.rk-desc{margin:4px 0 6px;font-size:12px;color:var(--ds-text-2,#aab2c8);line-height:1.35}'
-    + '.rk-chips{display:flex;flex-wrap:wrap;gap:4px}.rk-chips span{font-size:11px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.06);color:#d8deef}'
-    + '.rk-chips.bn span{background:color-mix(in srgb,var(--rkc) 16%,transparent);color:#fff}'
-    + '.rk-sec{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#7a8299;margin:6px 0 3px}'
-    + '@media (max-height:520px) and (orientation:landscape){.rk-hero .rk-big .ds-rank{--sz:60px}.rk-ladder{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.rk-em .ds-rank{--sz:44px}.rk-desc{display:none}}';
+    + '.rkx-panel{display:flex;flex-direction:column;gap:12px}'
+    + '.rkx-hero{display:flex;gap:14px;align-items:center;padding:14px;border-radius:16px;background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--rkc) 28%,transparent),rgba(10,14,26,.85) 60%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rkc) 45%,transparent)}'
+    + '.rkx-hero .rkx-big .ds-rank{--sz:84px}'
+    + '.rkx-hero h3{margin:0;font-family:var(--ds-font-display);font-size:20px;color:#fff}.rkx-hero p{margin:4px 0 0;color:var(--ds-text-2,#b8c0d8);font-size:13px;line-height:1.35}'
+    + '.rkx-next{margin-top:8px;display:flex;flex-direction:column;gap:5px}'
+    + '.rkx-req{display:grid;grid-template-columns:18px 1fr auto;gap:6px;align-items:center;font-size:12.5px;color:var(--ds-text-2,#b8c0d8)}.rkx-req i{font-style:normal;font-weight:800;color:#7a8299}.rkx-req.ok i{color:#4fd17a}.rkx-req.ok span{color:#e8ecf8}'
+    + '.rkx-req b{font-family:var(--ds-font-display);font-size:11.5px;color:#e8ecf8}'
+    + '.rkx-bar{grid-column:2/4;height:4px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}.rkx-bar>span{display:block;height:100%;background:var(--rkc);border-radius:3px}'
+    + '.rkx-ladder{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}'
+    + '.rkx-card{position:relative;display:flex;gap:12px;padding:12px;border-radius:14px;background:rgba(12,16,30,.82);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}'
+    + '.rkx-card.cur{box-shadow:inset 0 0 0 2px var(--rkc),0 0 18px color-mix(in srgb,var(--rkc) 40%,transparent)}'
+    + '.rkx-card.lock{opacity:.72}.rkx-card.lock .rkx-em{filter:grayscale(.75) brightness(.8)}'
+    + '.rkx-em .ds-rank{--sz:56px}.rkx-body{min-width:0;flex:1}'
+    + '.rkx-ttl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.rkx-ttl b{font-family:var(--ds-font-display);font-size:15px;color:#fff}.rkx-ttl small{color:var(--rkc);font-weight:700;font-size:12px}'
+    + '.rkx-st{margin-left:auto;font-size:10.5px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:#b8c0d8}'
+    + '.rkx-card.done .rkx-st{background:rgba(79,209,122,.16);color:#7dffa8}.rkx-card.cur .rkx-st{background:var(--rkc);color:#0a0d16}'
+    + '.rkx-desc{margin:4px 0 6px;font-size:12px;color:var(--ds-text-2,#aab2c8);line-height:1.35}'
+    + '.rkx-chips{display:flex;flex-wrap:wrap;gap:4px}.rkx-chips span{font-size:11px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.06);color:#d8deef}'
+    + '.rkx-chips.bn span{background:color-mix(in srgb,var(--rkc) 16%,transparent);color:#fff}'
+    + '.rkx-sec{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#7a8299;margin:6px 0 3px}'
+    + '.rkx-sum{display:none;font-size:11.5px;color:var(--ds-text-2,#aab2c8);margin-top:3px}.rkx-sum em{font-style:normal;color:var(--rkc)}'
+    + '@media (max-width:899px),(max-height:520px){.rkx-card.mini:not(.open) .rkx-sec,.rkx-card.mini:not(.open) .rkx-chips,.rkx-card.mini:not(.open) .rkx-desc{display:none}.rkx-card.mini:not(.open) .rkx-sum{display:block}.rkx-card.mini{cursor:pointer}.rkx-card.mini:not(.open) .rkx-em .ds-rank{--sz:40px}}'
+    + '@media (max-height:520px) and (orientation:landscape){.rkx-hero .rkx-big .ds-rank{--sz:60px}.rkx-ladder{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.rkx-em .ds-rank{--sz:44px}.rkx-desc{display:none}}';
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (k) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[k]));
   const badge = (r, sz) => (G.UI && G.UI.rankBadge) ? G.UI.rankBadge(r, sz) : '<span class="ds-rank ds-rank--' + sz + '" data-rank="' + r + '">' + r + '</span>';
@@ -200,36 +202,41 @@ window.G = window.G || {};
     let reqs = [];
     try { reqs = G.Ranks && G.Ranks.nextRequirements ? G.Ranks.nextRequirements(p) : []; } catch (e) { reqs = []; }
     const nx = ORDER[ci + 1];
-    let h = '<div class="rk-panel">';
-    h += '<div class="rk-hero" style="--rkc:' + esc(curDef.color) + '"><div class="rk-big">' + badge(cur, 'xl') + '</div><div style="min-width:0;flex:1">'
+    let h = '<div class="rkx-panel">';
+    h += '<div class="rkx-hero" style="--rkc:' + esc(curDef.color) + '"><div class="rkx-big">' + badge(cur, 'xl') + '</div><div style="min-width:0;flex:1">'
       + '<h3>' + esc(curDef.name) + (curDef.short && curDef.short !== cur ? ' — ' + esc(curDef.short) : '') + '</h3><p>' + esc(curDef.desc) + '</p>';
     if (nx && reqs.length) {
       const done = reqs.filter((r) => r.done).length;
-      h += '<div class="rk-sec">Vers le rang ' + esc(nx) + ' · ' + done + ' / ' + reqs.length + '</div><div class="rk-next">';
+      h += '<div class="rkx-sec">Vers le rang ' + esc(nx) + ' · ' + done + ' / ' + reqs.length + '</div><div class="rkx-next">';
       reqs.forEach((r) => {
         const v = r.need ? Math.max(0, Math.min(1, (r.cur || 0) / r.need)) : (r.done ? 1 : 0);
-        h += '<div class="rk-req' + (r.done ? ' ok' : '') + '"><i>' + (r.done ? '✓' : '•') + '</i><span>' + esc(r.label) + '</span><b>' + (r.need > 1 ? esc(Math.min(r.cur || 0, r.need)) + ' / ' + esc(r.need) : (r.done ? 'OK' : '—')) + '</b>'
-          + (r.need > 1 ? '<div class="rk-bar"><span style="width:' + Math.round(v * 100) + '%"></span></div>' : '') + '</div>';
+        h += '<div class="rkx-req' + (r.done ? ' ok' : '') + '"><i>' + (r.done ? '✓' : '•') + '</i><span>' + esc(r.label) + '</span><b>' + (r.need > 1 ? esc(Math.min(r.cur || 0, r.need)) + ' / ' + esc(r.need) : (r.done ? 'OK' : '—')) + '</b>'
+          + (r.need > 1 ? '<div class="rkx-bar"><span style="width:' + Math.round(v * 100) + '%"></span></div>' : '') + '</div>';
       });
       h += '</div>';
-    } else if (!nx) h += '<div class="rk-sec">Rang maximal atteint. Le monde plie devant vous.</div>';
+    } else if (!nx) h += '<div class="rkx-sec">Rang maximal atteint. Le monde plie devant vous.</div>';
     h += '</div></div>';
-    h += '<div class="ds-section-title">Tous les rangs</div><div class="rk-ladder">';
+    h += '<div class="ds-section-title">Tous les rangs</div><div class="rkx-ladder">';
     ORDER.forEach((id, i) => {
       const d = defs.find((x) => x.id === id) || { id, name: 'Rang ' + id, color: '#9aa3ad' };
       const st = i < ci ? 'done' : i === ci ? 'cur' : 'lock';
       const lbl = st === 'done' ? 'ATTEINT' : st === 'cur' ? 'ACTUEL' : 'VERROUILLÉ';
       const req = reqChips(d.requirements), bn = bonusChips(d.bonus || {}), rw = rewardChips(d.rewards);
-      h += '<div class="rk-card ' + st + '" style="--rkc:' + esc(d.color) + '"><div class="rk-em">' + badge(id, 'lg') + '</div><div class="rk-body">'
-        + '<div class="rk-ttl"><b>' + esc(d.name) + '</b>' + (d.short && d.short !== id ? '<small>' + esc(d.short) + '</small>' : '') + '<span class="rk-st">' + lbl + '</span></div>'
-        + (d.desc ? '<div class="rk-desc">' + esc(d.desc) + '</div>' : '')
-        + (req.length ? '<div class="rk-sec">Conditions</div><div class="rk-chips">' + req.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' : '<div class="rk-sec">Rang de départ</div>')
-        + (bn.length ? '<div class="rk-sec">Bonus permanents</div><div class="rk-chips bn">' + bn.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' : '')
-        + (rw.length ? '<div class="rk-sec">Récompenses de promotion</div><div class="rk-chips">' + rw.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' : '')
+      // sur téléphone, seuls le rang actuel et le suivant sont dépliés ; les autres s'ouvrent d'une touche
+      const mini = !(i === ci || i === ci + 1);
+      const summ = (bn.length ? bn.slice(0, 2).join(' · ') : (req.length ? req.slice(0, 2).join(' · ') : ''));
+      h += '<div class="rkx-card ' + st + (mini ? ' mini' : '') + '" style="--rkc:' + esc(d.color) + '"><div class="rkx-em">' + badge(id, 'lg') + '</div><div class="rkx-body">'
+        + '<div class="rkx-ttl"><b>' + esc(d.name) + '</b>' + (d.short && d.short !== id ? '<small>' + esc(d.short) + '</small>' : '') + '<span class="rkx-st">' + lbl + '</span></div>'
+        + (d.desc ? '<div class="rkx-desc">' + esc(d.desc) + '</div>' : '')
+        + (mini && summ ? '<div class="rkx-sum">' + esc(summ) + ' <em>· détails</em></div>' : '')
+        + (req.length ? '<div class="rkx-sec">Conditions</div><div class="rkx-chips">' + req.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' : '<div class="rkx-sec">Rang de départ</div>')
+        + (bn.length ? '<div class="rkx-sec">Bonus permanents</div><div class="rkx-chips bn">' + bn.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' : '')
+        + (rw.length ? '<div class="rkx-sec">Récompenses de promotion</div><div class="rkx-chips">' + rw.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' : '')
         + '</div></div>';
     });
     h += '</div></div>';
     container.innerHTML = h;
+    container.querySelectorAll('.rkx-card.mini').forEach((c) => c.addEventListener('click', () => c.classList.toggle('open')));
   }
   const PANEL = { id: 'rangs', title: 'Rangs', icon: 'crown', order: 2.5, visible: () => true, render: (c, p) => render(c, p) };
 

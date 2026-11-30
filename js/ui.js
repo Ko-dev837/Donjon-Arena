@@ -353,6 +353,7 @@ window.G = window.G || {};
     current = id;
     if (prev === 'create' && id !== 'create') unmountClassSelect();
     if (id === 'hub' && prev !== 'hub' && prev !== 'forge') { campTab = null; tabsSig = ''; }
+    if (id !== 'hub') closeMoreSheet();
     const prevEl = prev && prev !== id ? $(SCREENS[prev]) : null;
     for (const k in SCREENS) {
       const el = $(SCREENS[k]);
@@ -695,21 +696,71 @@ window.G = window.G || {};
     }
   }
 
+  // ---- téléphone : 6 onglets principaux + « Plus » (les autres pages dans une feuille) ----
+  const PRIMARY_TABS = ['portails', 'heros', 'competences', 'inventaire', 'forge', 'dons'];
+  const mqCompact = (typeof matchMedia === 'function') ? matchMedia('(max-width: 899px), (max-height: 520px)') : null;
+  const isCompactNav = () => !!(mqCompact && mqCompact.matches);
+  if (mqCompact) {
+    const onMq = () => { tabsSig = ''; closeMoreSheet(); if (current === 'hub') renderCamp(0); };
+    if (mqCompact.addEventListener) mqCompact.addEventListener('change', onMq); else if (mqCompact.addListener) mqCompact.addListener(onMq);
+  }
+  function tabBtnHTML(d, p) {
+    const b = badgeOf(d, p);
+    const bh = b === true ? '<span class="ct-badge dot"></span>' : (b ? `<span class="ct-badge">${esc(b)}</span>` : '');
+    return `<button type="button" role="tab" class="ctab${d.id === campTab ? ' on is-active' : ''}" data-tab="${esc(d.id)}" aria-selected="${d.id === campTab}" title="${esc(d.title || d.id)}">` +
+      `<span class="ct-ico">${tabIcon(d, 22)}</span><span class="ct-lbl">${esc(d.title || d.id)}</span><span class="ct-lbl-s">${esc(shortTitle(d.title || d.id, d.id))}</span>${bh}</button>`;
+  }
   function renderTabs(list, p) {
     const bar = $('camp-tabs');
     if (!bar) return;
-    const sig = list.map(d => d.id + '|' + (d.icon || '') + '|' + (d.title || '') + '|' + badgeOf(d, p)).join(';') + '#' + campTab;
+    const compact = isCompactNav();
+    const sig = (compact ? 'C' : 'W') + list.map(d => d.id + '|' + (d.icon || '') + '|' + (d.title || '') + '|' + badgeOf(d, p)).join(';') + '#' + campTab;
     if (sig === tabsSig) return;
     const first = !bar.childElementCount;
     tabsSig = sig;
-    bar.innerHTML = list.map(d => {
-      const b = badgeOf(d, p);
-      const bh = b === true ? '<span class="ct-badge dot"></span>' : (b ? `<span class="ct-badge">${esc(b)}</span>` : '');
-      return `<button type="button" role="tab" class="ctab${d.id === campTab ? ' on is-active' : ''}" data-tab="${esc(d.id)}" aria-selected="${d.id === campTab}" title="${esc(d.title || d.id)}">` +
-        `<span class="ct-ico">${tabIcon(d, 22)}</span><span class="ct-lbl">${esc(d.title || d.id)}</span><span class="ct-lbl-s">${esc(shortTitle(d.title || d.id, d.id))}</span>${bh}</button>`;
-    }).join('');
+    const rest = compact ? list.filter(d => PRIMARY_TABS.indexOf(d.id) < 0) : [];
+    if (!compact || rest.length < 2) {
+      bar.classList.remove('is-compact');
+      bar.innerHTML = list.map(d => tabBtnHTML(d, p)).join('');
+    } else {
+      bar.classList.add('is-compact');
+      const cur = rest.find(d => d.id === campTab);
+      const dot = rest.some(d => badgeOf(d, p));
+      bar.innerHTML = list.filter(d => PRIMARY_TABS.indexOf(d.id) >= 0).map(d => tabBtnHTML(d, p)).join('') +
+        `<button type="button" class="ctab ct-more${cur ? ' on is-active' : ''}" data-more="1" aria-haspopup="dialog" title="Plus de menus">` +
+        `<span class="ct-ico">${cur ? tabIcon(cur, 22) : ico('grid', 22)}</span><span class="ct-lbl">${esc(cur ? (cur.title || cur.id) : 'Plus')}</span>` +
+        `<span class="ct-lbl-s">${esc(cur ? shortTitle(cur.title || cur.id, cur.id) : 'Plus')}</span>${dot ? '<span class="ct-badge dot"></span>' : ''}</button>`;
+    }
     if (first && G.DS && G.DS.stagger) G.DS.stagger(bar);
   }
+  function closeMoreSheet() {
+    const ov = $('camp-more'); if (!ov) return;
+    ov.classList.remove('open'); setTimeout(() => { if (ov.parentNode) ov.parentNode.removeChild(ov); }, 180);
+  }
+  function openMoreSheet() {
+    const old = $('camp-more'); if (old && old.parentNode) old.parentNode.removeChild(old);
+    const p = lastProfile || {};
+    const list = visiblePanels(p).filter(d => PRIMARY_TABS.indexOf(d.id) < 0);
+    const host = $('screen-hub') || document.body;
+    const ov = document.createElement('div');
+    ov.id = 'camp-more'; ov.className = 'camp-more';
+    ov.innerHTML = `<div class="cm-sheet" role="dialog" aria-label="Plus de menus"><div class="cm-head"><b>Plus de menus</b>` +
+      `<button type="button" class="ds-icon-btn cm-x" aria-label="Fermer">${ico('close', 18)}</button></div><div class="cm-grid">` +
+      list.map(d => {
+        const b = badgeOf(d, p);
+        const bh = b === true ? '<span class="ct-badge dot"></span>' : (b ? `<span class="ct-badge">${esc(b)}</span>` : '');
+        return `<button type="button" class="cm-item${d.id === campTab ? ' on' : ''}" data-tab="${esc(d.id)}"><span class="cm-ico">${tabIcon(d, 24)}</span><span class="cm-lbl">${esc(d.title || d.id)}</span>${bh}</button>`;
+      }).join('') + '</div></div>';
+    ov.addEventListener('click', e => {
+      const it = e.target.closest && e.target.closest('.cm-item');
+      if (it) { sfx('click'); closeMoreSheet(); UI.setTab(it.dataset.tab); return; }
+      if (e.target === ov || (e.target.closest && e.target.closest('.cm-x'))) { sfx('click'); closeMoreSheet(); }
+    });
+    host.appendChild(ov);
+    fillIcons(ov);
+    requestAnimationFrame(() => ov.classList.add('open'));
+  }
+  UI.openMoreMenus = openMoreSheet; UI.closeMoreMenus = closeMoreSheet;
   function badgeOf(d, p) {
     if (typeof d.badge !== 'function') return '';
     const b = safe(() => d.badge(p), '');
@@ -2409,7 +2460,7 @@ window.G = window.G || {};
     tap($('hub-settings'), () => UI.openSettings());
     const tabs = $('camp-tabs');
     if (tabs) {
-      tabs.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.ctab'); if (b) { sfx('click'); UI.setTab(b.dataset.tab); } });
+      tabs.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.ctab'); if (!b) return; sfx('click'); if (b.dataset.more) { if ($('camp-more')) closeMoreSheet(); else openMoreSheet(); } else { closeMoreSheet(); UI.setTab(b.dataset.tab); } });
       tabs.addEventListener('keydown', e => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
         const list = visiblePanels(lastProfile || {}); const i = list.findIndex(d => d.id === campTab);
