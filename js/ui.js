@@ -197,7 +197,7 @@ window.G = window.G || {};
     quality: 'auto', shadows: true, resolution: 'auto', shake: 'normal', screenFlash: true, reduceMotion: false,
     autoAim: true, damageNumbers: true, vibration: true, hints: true,
     joySize: 'm', hudOpacity: 100, btnSize: 'm', showKeys: true,
-    horror: 'normal',
+    horror: 'normal', classTheme: true,
   };
   function loadSettings() {
     let o = null;
@@ -2122,6 +2122,7 @@ window.G = window.G || {};
         rowHTML('sparkles', 'Qualité des effets', 'Particules et effets visuels. « Auto » s’adapte à ton appareil.', ctlSeg('quality', [['auto', 'Auto'], ['basse', 'Basse'], ['moyenne', 'Moy.'], ['haute', 'Haute']]), 'set-col') +
         rowHTML('monitor', 'Résolution', 'Une résolution plus basse économise la batterie.', ctlSeg('resolution', [['eco', 'Éco'], ['standard', 'Std'], ['auto', 'Auto'], ['haute', 'Haute']]), 'set-col') +
         rowHTML('shadow', 'Ombres', 'Ombres dynamiques des personnages.', ctlToggle('shadows')) +
+        rowHTML('palette', 'Couleurs selon la classe', 'L’interface prend les couleurs de ton héros (bleu acier, arcane, écarlate, ombres…).', ctlToggle('classTheme')) +
         `<div class="ds-section-title">Confort</div>` +
         rowHTML('target', 'Secousses de l’écran', '', ctlSeg('shake', [['off', 'Non'], ['reduit', 'Réduites'], ['normal', 'Normales']]), 'set-col') +
         rowHTML('lightning', 'Flashs lumineux', 'Éclairs plein écran lors des gros impacts.', ctlToggle('screenFlash')) +

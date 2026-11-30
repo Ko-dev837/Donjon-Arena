@@ -170,7 +170,7 @@ window.G = window.G || {};
   ].map((r) => ({ id: r[0], key: 'f:' + r[0], kind: 'frame', name: r[1], rarity: r[2], c1: r[3], c2: r[4], shape: r[5], anim: !!r[6], cond: parseCond(r[7]) }));
   // [id, nom, rareté, dégradé, condition]
   const BANNERS = [
-    ['aube', 'Aube', 'commun', 'linear-gradient(135deg,#18233f,#2b4a7a 55%,#46d4ff)', 'free'],
+    ['aube', 'Aube', 'commun', 'linear-gradient(135deg,var(--ds-bg-3,#18233f),var(--ds-accent-deep,#2b4a7a) 55%,var(--ds-accent,#46d4ff))', 'free'],
     ['crepuscule', 'Crépuscule', 'rare', 'linear-gradient(135deg,#2a1b4a,#8b6bff 60%,#ff7ab0)', 'level:10'],
     ['portail', 'Portail bleu', 'rare', 'radial-gradient(circle at 70% 40%,#46d4ff 0,#1f4a9a 38%,#0b1122 75%)', 'ach:win_10'],
     ['foret', 'Forêt', 'rare', 'linear-gradient(135deg,#0e2a1e,#1f6b4a 60%,#39e08c)', 'gold:400'],

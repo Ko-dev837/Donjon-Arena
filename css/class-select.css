@@ -7,7 +7,7 @@
   --cc: #46d4ff;
   --k-bg0: var(--ds-bg-0, #060912); --k-bg1: var(--ds-bg-1, #0b1122); --k-bg2: var(--ds-bg-2, #111a33); --k-bg3: var(--ds-bg-3, #18233f);
   --k-glass: var(--ds-glass, rgba(13, 20, 40, .78)); --k-glass2: var(--ds-glass-strong, rgba(9, 14, 30, .92));
-  --k-line: var(--ds-line, rgba(130, 180, 255, .16)); --k-line2: var(--ds-line-strong, rgba(130, 200, 255, .36));
+  --k-line: var(--ds-line, rgba(var(--ds-line-rgb), .16)); --k-line2: var(--ds-line-strong, rgba(var(--ds-line-rgb), .36));
   --k-text: var(--ds-text, #e8f0ff); --k-text2: var(--ds-text-2, #a9b8d6); --k-text3: var(--ds-text-3, #6f7fa3);
   --k-acc: var(--ds-accent, #46d4ff); --k-acc2: var(--ds-accent-2, #8b6bff); --k-gold: var(--ds-gold, #ffc94a); --k-danger: var(--ds-danger, #ff4d6a);
   --k-fd: var(--ds-font-display, 'Chakra Petch', 'Rajdhani', 'Segoe UI', system-ui, sans-serif);
@@ -21,7 +21,7 @@
   touch-action: manipulation; overflow: hidden; -webkit-tap-highlight-color: transparent;
   background:
     radial-gradient(ellipse 80% 45% at 50% -5%, color-mix(in srgb, var(--cc) 20%, transparent), transparent 70%),
-    repeating-linear-gradient(0deg, rgba(130, 180, 255, .028) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(0deg, rgba(var(--ds-line-rgb), .028) 0 1px, transparent 1px 4px),
     linear-gradient(var(--k-bg1), var(--k-bg0));
   transition: background-color .4s;
 }
@@ -41,7 +41,7 @@
 .cs-panel { padding: 10px; }
 .cs-frame {
   position: relative; background: linear-gradient(180deg, rgba(17, 26, 51, .82), rgba(9, 14, 30, .9)); border: 1px solid var(--k-line);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .02), inset 0 1px 0 rgba(130, 200, 255, .12), 0 8px 26px rgba(0, 0, 0, .4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .02), inset 0 1px 0 rgba(var(--ds-line-rgb), .12), 0 8px 26px rgba(0, 0, 0, .4);
 }
 .cs-corner { position: absolute; width: 12px; height: 12px; border: 0 solid var(--k-acc); opacity: .9; pointer-events: none; z-index: 8; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--k-acc) 70%, transparent)); }
 .cs-corner.tl { left: 2px; top: 2px; border-width: 2px 0 0 2px; } .cs-corner.tr { right: 2px; top: 2px; border-width: 2px 2px 0 0; }
@@ -272,7 +272,7 @@
 @keyframes cs-cast { from { filter: brightness(1.05) drop-shadow(0 0 6px #8b6bff); } to { filter: brightness(1.5) drop-shadow(0 0 18px #c8b0ff); } }
 .cs-confirm.cs-ready { animation: cs-readypop .5s, cs-readyglow 2.2s ease-in-out .5s infinite; }
 @keyframes cs-readypop { 40% { transform: scale(1.06) } }
-@keyframes cs-readyglow { 50% { filter: drop-shadow(0 0 12px rgba(70, 212, 255, .7)); } }
+@keyframes cs-readyglow { 50% { filter: drop-shadow(0 0 12px rgba(var(--ds-accent-rgb), .7)); } }
 .cs-warn { margin: 0; font: 700 12px/1.2 var(--k-fb); text-align: center; color: #ff8a9c; }
 .cs-warn:empty { display: none; }
 
