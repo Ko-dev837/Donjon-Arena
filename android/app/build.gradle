@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Variables fournies par GitHub Actions (voir .github/workflows/android-apk.yml)
+def env = { String k, String d -> System.getenv(k) ?: d }
+
+android {
+    namespace 'io.github.kodev837.donjonarena.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId env('APP_ID', 'io.github.kodev837.donjonarena.app')
+        minSdk 24
+        targetSdk 34
+        versionCode Integer.parseInt(env('VERSION_CODE', '1'))
+        versionName env('VERSION_NAME', '1.0')
+    }
+
+    signingConfigs {
+        // Clé d'envoi Play Store : uniquement si les secrets du dépôt sont définis (jamais dans le code)
+        upload {
+            if (System.getenv('KS_FILE')) {
+                storeFile file(System.getenv('KS_FILE'))
+                storePassword System.getenv('KS_PASS')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASS') ?: System.getenv('KS_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig System.getenv('KS_FILE') ? signingConfigs.upload : signingConfigs.debug
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
