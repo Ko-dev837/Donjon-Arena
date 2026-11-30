@@ -1,0 +1,96 @@
+name: iOS IPA
+
+# Construit l'application iPhone (fichier .ipa non signé, le jeu complet embarqué)
+# et la publie sur la page « Releases ». Sur iPhone, l'.ipa s'installe avec Sideloadly ou AltStore
+# (signature avec ton identifiant Apple), ou via TestFlight avec un compte Apple Developer.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Embarquer les fichiers du jeu
+        run: python3 android/tools/bundle_web.py
+
+      - name: Projet iOS (Capacitor)
+        run: |
+          mkdir -p ios-build && cd ios-build
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6
+          rm -rf www && cp -R ../android/app/src/main/assets/www ./www
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "io.github.kodev837.donjonarena.app",
+            "appName": "Donjon Arena",
+            "webDir": "www",
+            "backgroundColor": "#060912",
+            "ios": { "contentInset": "never", "backgroundColor": "#060912", "appendUserAgent": "DonjonArenaApp/ios", "scrollEnabled": false, "allowsLinkPreview": false }
+          }
+          JSON
+          npx cap add ios
+          npx cap sync ios
+          # icône du jeu, plein écran, paysage
+          ICON=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          ls "$ICON"
+          for f in "$ICON"/*.png; do sips -z 1024 1024 ../icons/icon-1024.png --out "$f" > /dev/null; done
+          PL=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Donjon Arena" "$PL" || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Donjon Arena" "$PL"
+          /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" "$PL" || true
+          /usr/libexec/PlistBuddy -c "Set :UIViewControllerBasedStatusBarAppearance false" "$PL" || /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool false" "$PL"
+          /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$PL" || true
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$PL" || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PL"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeRight" "$PL"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeLeft" "$PL"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.${{ github.run_number }}" "$PL" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" "$PL" || true
+
+      - name: Compiler (sans signature)
+        run: |
+          cd ios-build/ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=1.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -n 40
+          rm -rf Payload && mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/DonjonArena.ipa" Payload
+          ls -la "$GITHUB_WORKSPACE/DonjonArena.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DonjonArena-ipa
+          path: DonjonArena.ipa
+
+      - name: Publier sur la page Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 1.0.${{ github.run_number }}
+        run: |
+          NOTES="Donjon Arena 3D — application iPhone (version $VERSION), le jeu complet embarqué.
+
+          Installation : avec Sideloadly ou AltStore sur un ordinateur, en signant avec ton identifiant Apple (gratuit : à re-signer tous les 7 jours), ou via TestFlight avec un compte Apple Developer."
+          if gh release view ios >/dev/null 2>&1; then
+            gh release edit ios --title "Donjon Arena 3D — iPhone ($VERSION)" --notes "$NOTES"
+          else
+            gh release create ios --title "Donjon Arena 3D — iPhone ($VERSION)" --notes "$NOTES" --latest=false
+          fi
+          gh release upload ios DonjonArena.ipa --clobber
