@@ -305,18 +305,23 @@ window.G = window.G || {};
     }
   }
 
-  function applyReward(p, rw) {
+  function applyReward(p, rw, silent) {
     if (!rw) return;
     if (rw.gold) p.gold = num(p.gold, 0) + rw.gold;
     if (rw.attrPoints) { p.attrBonus = num(p.attrBonus, 0) + rw.attrPoints; reconcileAttr(p); }
     if (rw.skillPoints) grantSkillPoints(p, rw.skillPoints);
-    if (rw.title) unlockTitle(p, rw.title, true);
+    if (rw.title && unlockTitle(p, rw.title, true) && !silent) revealTitle(rw.title);
   }
   function unlockTitle(p, id, silent) {
     if (!titleDef(id) || p.titles.indexOf(id) >= 0) return false;
     p.titles.push(id);
-    if (!silent) { const t = titleDef(id); notify('Titre obtenu : ' + t.name, 'epique', '🎖️'); }
+    if (!silent) { const t = titleDef(id); if (!revealTitle(id)) notify('Titre obtenu : ' + t.name, 'epique', '🎖️'); }
     return true;
+  }
+  function revealTitle(id) {
+    const t = titleDef(id); if (!t || !G.UnlockReveal) return false;
+    const rare = /legende|souverain|monarque/.test(id) ? 'legendaire' : 'epique';
+    try { G.UnlockReveal.show({ kind: 'title', id, name: t.name, desc: t.desc, rarity: rare }); return true; } catch (e) { return false; }
   }
 
   /** Débloque les succès atteints. silent = pas de notification. Retourne la liste des ids débloqués. */
@@ -328,7 +333,7 @@ window.G = window.G || {};
       if (p.achievements[a.id]) return;
       if (statValue(p, a.stat) >= a.n) {
         p.achievements[a.id] = true; got.push(a.id);
-        applyReward(p, a.reward);
+        applyReward(p, a.reward, silent);
         if (!silent) {
           const rt = []; const r = a.reward || {};
           if (r.gold) rt.push('+' + r.gold + ' or'); if (r.attrPoints) rt.push('+' + r.attrPoints + ' pt attribut'); if (r.skillPoints) rt.push('+' + r.skillPoints + ' pt compétence');

@@ -244,6 +244,10 @@ window.G = window.G || {};
   function announce(list) {
     const cl = (curProfile() || {}).classe;
     const shown = list.filter((i) => !i.isDefault && !(i.cond.t === 'free') && (i.kind !== 'skin' || i.classe === cl)).sort((a, b) => rarRank(b.rarity) - rarRank(a.rarity));
+    // grande révélation façon Fortnite (attend le retour au camp si on est en donjon)
+    try { if (G.UnlockReveal && shown.length) G.UnlockReveal.show(shown.slice(0, 6)); } catch (e) { /* ignore */ }
+    const inGame = (() => { try { return G.UI && G.UI.current && G.UI.current() === 'game'; } catch (e) { return true; } })();
+    if (G.UnlockReveal && !inGame && shown.length <= 6) return;
     shown.slice(0, 3).forEach((it) => {
       const what = { skin: 'Skin', aura: 'Aura', frame: 'Cadre', banner: 'Bannière' }[it.kind];
       try { G.UI && G.UI.notify && G.UI.notify({ text: what + ' débloqué : ' + it.name, rarity: it.rarity, icon: '🎨' }); } catch (e) { /* ignore */ }
@@ -303,6 +307,7 @@ window.G = window.G || {};
     p.gold -= it.cond.cost;
     p.cosmetics.unlocked[it.key] = true;
     persist();
+    try { if (G.UnlockReveal) G.UnlockReveal.show(it); } catch (e) { /* ignore */ }
     return { ok: true };
   }
 
@@ -764,5 +769,6 @@ window.G = window.G || {};
     portraitHtml: (p, o) => { ensureProfile(p); injectCSS(); return frameHtml(p.cosmetics.frame, o && o.content != null ? o.content : classIcon(p.classe), (o && o.size) || 56); },
     injectCSS, titleName,
     _panel: PANEL,
+    _stage: { create: stageCreate, set: stageSet, destroy: stageDestroy },
   };
 })();
