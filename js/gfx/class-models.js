@@ -78,6 +78,13 @@ window.G = window.G || {};
   });
   // cape : demi-cylindre arrière ouvert (côté -Z)
   const CAPE = gk('cape', () => new T.CylinderGeometry(0.75, 1, 1, 10, 1, true, HPI, PI));
+  // membrane d'aile de dragon : forme plane (X = envergure, -Z = vers l'arrière), bord de fuite festonné
+  const WING = gk('dragonWing', () => {
+    const sh = new T.Shape();
+    sh.moveTo(0, 0.18); sh.lineTo(0.9, 0.42); sh.lineTo(1.9, 0.5); sh.lineTo(2.35, 0.32);
+    sh.quadraticCurveTo(1.95, 0.0, 1.95, -0.42); sh.quadraticCurveTo(1.55, -0.2, 1.38, -0.62); sh.quadraticCurveTo(1.0, -0.36, 0.78, -0.7); sh.quadraticCurveTo(0.45, -0.38, 0, -0.42); sh.lineTo(0, 0.18);
+    const g = new T.ShapeGeometry(sh, 6); g.rotateX(-HPI); return g;
+  });
 
   // ------------------------------------------------------------------
   // Fusion de pièces → une géométrie par (os, couche)
@@ -648,313 +655,492 @@ window.G = window.G || {};
   }
 
   // ==================================================================
-  // SERVITEURS D'OMBRE (kind 'minion')
+  // SERVITEURS D'OMBRE (kind 'minion') — v7 « armée des ombres »
+  //  Corps noir d'encre, arêtes violettes, yeux et fentes lumineux, flammes d'ombre animées,
+  //  proportions élancées (tête plus petite). Chaque type a sa silhouette et son arme.
   // ==================================================================
-  const SH = { body: 0x160d27, mid: 0x261445, light: 0x3f2478, edge: 0x5d37a8, bone: 0xcfc6e4 };
-  const RANK_SCALE = [0.88, 0.94, 1.0, 1.07, 1.14, 1.22];
+  const SH = { body: 0x07050d, mid: 0x100a1d, light: 0x1c1233, edge: 0x2e1c56, bone: 0xc4bce0, flame: 0x5a2ad0, flame2: 0x2a1060 };
+  const SHADOW_EYES = [0xa894ff, 0x7aa6ff, 0x46c8ff, 0xb070ff, 0xe050ff, 0x70f0ff];   // tons froids : violet → bleu glacé (rang S)
+  const RANK_SCALE = [0.9, 0.96, 1.02, 1.08, 1.15, 1.23];
 
   function minionSkeleton(R) { heroSkeleton(R); }
   function sLegs(R, o) {
     o = o || {};
-    for (const [s] of SIDES) {
-      const b = 'leg' + s, w = o.w || 0.11;
+    for (const [s, sx] of SIDES) {
+      const b = 'leg' + s, w = o.w || 0.1;
       R.add(b, 'solid', CYL, SH.mid, [0, -0.2, 0], [w, 0.42, w]);
-      R.add(b, 'solid', SPH, SH.body, [0, -0.53, 0.04], [w + 0.02, 0.1, w + 0.07]);
+      R.add(b, 'solid', SPH, SH.edge, [0, -0.17, 0.05], [w + 0.03, 0.07, w]);            // genouillère
+      R.add(b, 'solid', cylT(0.8), SH.light, [0, -0.36, 0.01], [w + 0.025, 0.18, w + 0.03]); // jambière
+      R.add(b, 'solid', SPH, SH.body, [0, -0.53, 0.05], [w + 0.02, 0.09, w + 0.08]);
+      if (o.spike) R.add(b, 'solid', CONE, SH.edge, [sx * 0.02, -0.17, 0.12], [0.03, 0.12, 0.03], [HPI, 0, 0]);
     }
   }
   function sArms(R, o) {
     o = o || {};
     for (const [s] of SIDES) {
-      const b = 'arm' + s, w = o.w || 0.085;
+      const b = 'arm' + s, w = o.w || 0.08;
       R.add(b, 'solid', CYL, SH.mid, [0, -0.17, 0], [w, 0.36, w]);
+      R.add(b, 'solid', cylT(1.2), SH.light, [0, -0.3, 0], [w + 0.03, 0.14, w + 0.03]);     // gantelet
       R.add(b, 'solid', SPH, SH.body, [0, -0.4, 0.01], w + 0.02);
     }
   }
-  function sHead(R, o) {
-    o = o || {};
-    R.add('head', 'solid', SPH, SH.body, [0, 0.05, 0], [0.4, 0.38, 0.38]);
-    for (const [, sx] of SIDES) {
-      R.add('head', 'eyes', SPHLO, 0xffffff, [sx * 0.14, 0.07, 0.34], [0.075, 0.05, 0.03]);
-      R.add('head', 'glow', SPHLO, o.eye, [sx * 0.14, 0.07, 0.36], [0.09, 0.062, 0.03]);
+  function pauldrons(R, size, spikes) {
+    for (const [s, sx] of SIDES) {
+      R.add('arm' + s, 'solid', SPH, SH.edge, [sx * 0.03, 0.04, 0], [size, size * 0.75, size]);
+      R.add('arm' + s, 'solid', SPH, SH.light, [sx * 0.05, 0.0, 0], [size * 0.85, size * 0.5, size * 0.9]);
+      for (let k = 0; k < (spikes || 0); k++) R.add('arm' + s, 'solid', CONE, SH.edge, [sx * (0.06 + k * 0.05), 0.12 + k * 0.02, (k - (spikes - 1) / 2) * 0.08], [0.035, 0.18, 0.035], [0, 0, -sx * 0.8]);
     }
-    R.add('body', 'solid', CYL, SH.body, [0, 0.6, 0], [0.1, 0.12, 0.1]);
   }
-  // volutes d'ombre sous le corps (aura additive, jamais de contour)
+  // yeux : deux points brûlants avec halo (ou fente unique pour les heaumes)
+  function eyesPair(R, bone, y, z, gap, col, sz) {
+    sz = sz || 1;
+    for (const [, sx] of SIDES) {
+      R.add(bone, 'glow', SPHLO, 0xffffff, [sx * gap, y, z], [0.05 * sz, 0.03 * sz, 0.02]);
+      R.add(bone, 'glow', SPHLO, col, [sx * gap, y, z - 0.005], [0.075 * sz, 0.045 * sz, 0.02]);
+      R.add(bone, 'aura', SPHLO, col, [sx * gap, y, z - 0.01], [0.15 * sz, 0.1 * sz, 0.04]);
+    }
+  }
+  function eyeSlit(R, bone, y, z, w, col) {
+    R.add(bone, 'glow', BOX, 0xffffff, [0, y, z], [w * 0.7, 0.022, 0.02], null, false);
+    R.add(bone, 'glow', BOX, col, [0, y, z - 0.004], [w, 0.04, 0.02], null, false);
+    R.add(bone, 'aura', BOX, col, [0, y, z - 0.01], [w * 1.25, 0.1, 0.04], null, false);
+  }
+  // flamme d'ombre animée (os dédié : elle ondule et vacille au rendu)
+  let FLAME_N = 0;
+  function shadowFlame(R, parent, x, y, z, size, col, n, lean) {
+    const name = 'fl' + (FLAME_N++);
+    R.bone(name, parent, x, y, z);
+    n = n || 4;
+    for (let k = 0; k < n; k++) {
+      const a = k / n * TAU, rr = size * 0.18;
+      R.add(name, 'aura', CONE, k % 2 ? SH.flame : SH.flame2, [Math.cos(a) * rr, size * (0.35 + (k % 3) * 0.08), Math.sin(a) * rr], [size * 0.16, size * (0.75 + (k % 3) * 0.22), size * 0.16]);
+    }
+    R.add(name, 'aura', CONE, col, [0, size * 0.42, 0], [size * 0.09, size * 0.6, size * 0.09]);
+    const ph = Math.random() * 10;
+    R.fx((t, B) => { const b = B[name]; if (!b) return; const k = 1 + Math.sin(t * 9 + ph) * 0.14 + Math.sin(t * 23 + ph) * 0.06; b.scale.set(1 + Math.sin(t * 7 + ph) * 0.08, k, 1); b.rotation.z = (lean || 0) + Math.sin(t * 3 + ph) * 0.12; b.rotation.x = Math.sin(t * 2.3 + ph) * 0.08; });
+  }
+  // fumée qui traîne au sol / bas du corps
   function wisps(R, bone, y, n, r, h, color) {
     for (let k = 0; k < n; k++) {
       const a = k / n * TAU + 0.3;
-      R.add(bone, 'aura', CONE, color, [Math.cos(a) * r, y, Math.sin(a) * r], [0.09, h * (0.7 + (k % 3) * 0.2), 0.09], [PI, 0, 0]);
+      R.add(bone, 'aura', CONE, color || SH.flame2, [Math.cos(a) * r, y, Math.sin(a) * r], [0.1, h * (0.7 + (k % 3) * 0.2), 0.1], [PI, 0, 0]);
     }
   }
-  // décorations de rang (E→S)
+  // cercle runique au sol (rang B+), tourne lentement
+  function groundRune(R, col, r) {
+    R.bone('grune', 'root', 0, 0.03, 0);
+    R.add('grune', 'aura', torus(0.025), col, [0, 0, 0], [r, r, r], [HPI, 0, 0]);
+    R.add('grune', 'aura', torus(0.015), col, [0, 0, 0], [r * 0.72, r * 0.72, r * 0.72], [HPI, 0, 0]);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; R.add('grune', 'aura', BOX, col, [Math.cos(a) * r * 0.86, 0, Math.sin(a) * r * 0.86], [0.08, 0.01, 0.16], [0, -a, 0]); }
+    R.fx((t, B) => { if (B.grune) B.grune.rotation.y = t * 0.6; });
+  }
+  // décorations de rang : E sobre → S drapé de flammes d'ombre (plus de grosse bulle)
   function rankDeco(R, ri, o) {
     o = o || {};
-    const top = o.top != null ? o.top : 0.42, sh = o.shoulder != null ? o.shoulder : 0.4;
-    const col = RANK_COLORS[ri];
-    if (ri >= 1) for (const [s, sx] of SIDES) R.add('arm' + s, 'solid', CONE, SH.edge, [sx * 0.08, 0.14, 0], [0.05, 0.2 + ri * 0.02, 0.05], [0, 0, -sx * 0.7]);
-    if (ri >= 2) {
-      R.add('head', 'solid', CONE, SH.light, [0.22, top, 0.0], [0.06, 0.3, 0.06], [0, 0, -0.45]);
-      R.add('head', 'solid', CONE, SH.light, [-0.22, top, 0.0], [0.06, 0.3, 0.06], [0, 0, 0.45]);
-    }
-    if (ri >= 3) { // anneau runique
-      R.bone('rune', 'body', 0, sh, 0);
-      R.add('rune', 'glow', torus(0.035), col, [0, 0, 0], [0.55, 0.55, 0.55], [HPI, 0, 0]);
-      for (let k = 0; k < 4; k++) { const a = k * HPI; R.add('rune', 'glow', BOX, col, [Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55], [0.07, 0.07, 0.07]); }
-      R.fx((t, B) => { if (B.rune) { B.rune.rotation.y = t * 1.4; B.rune.position.y = sh + Math.sin(t * 2) * 0.04; } });
-    }
-    if (ri >= 4) { // couronne de flammes
-      for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; R.add('head', 'aura', CONE, col, [Math.cos(a) * 0.26, top + 0.1, Math.sin(a) * 0.26], [0.06, 0.28, 0.06]); }
-    }
-    if (ri >= 5) { // grande aura
-      R.add('body', 'aura', SPH, col, [0, 0.2, 0], [0.7, 1.2, 0.7]);
+    const top = o.top != null ? o.top : 0.42, sh = o.shoulder != null ? o.shoulder : 0.4, col = o.eye || SHADOW_EYES[ri];
+    if (ri >= 2 && !o.noCrest) shadowFlame(R, 'head', 0, top - 0.05, -0.04, 0.55 + ri * 0.05, col, 4);
+    if (ri >= 3) groundRune(R, col, 0.75 + (o.wide || 0));
+    if (ri >= 4) for (const [s, sx] of SIDES) shadowFlame(R, 'arm' + s, sx * 0.04, 0.12, 0, 0.5 + (ri - 4) * 0.2, col, 4, -sx * 0.25);
+    if (ri >= 5) {
+      R.bone('runeS', 'body', 0, sh, 0);
+      R.add('runeS', 'aura', torus(0.03), col, [0, 0, 0], [0.62, 0.62, 0.62], [HPI, 0, 0]);
+      for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; R.add('runeS', 'glow', OCTA, col, [Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], [0.05, 0.08, 0.05]); }
+      R.fx((t, B) => { if (B.runeS) { B.runeS.rotation.y = t * 1.3; B.runeS.position.y = sh + Math.sin(t * 2) * 0.05; } });
+      wisps(R, 'body', -0.3, 10, 0.34, 0.9, SH.flame);
     }
   }
   function rarityDeco(R, rarity, o) {
     o = o || {};
-    if (rarity === 'rare') R.add('body', 'aura', torus(0.04), 0x6fa8ff, [0, 0.1, 0], [0.62, 0.62, 0.62], [HPI, 0, 0]);
+    if (rarity === 'rare') R.add('body', 'aura', torus(0.03), 0x6fa8ff, [0, -0.55, 0], [0.5, 0.5, 0.5], [HPI, 0, 0]);
     if (rarity === 'legendaire') {
-      R.add('body', 'aura', torus(0.05), 0xffc233, [0, 0.1, 0], [0.75, 0.75, 0.75], [HPI, 0, 0]);
-      R.add('head', 'glow', torus(0.04), 0xffd04a, [0, (o.top || 0.42) + 0.12, 0], [0.26, 0.26, 0.26], [HPI, 0, 0]);
+      R.add('body', 'aura', torus(0.04), 0xffc233, [0, -0.55, 0], [0.6, 0.6, 0.6], [HPI, 0, 0]);
+      R.add('body', 'glow', torus(0.02), 0xffc233, [0, 0.12, 0.0], [0.33, 0.33, 0.3], [HPI, 0, 0]);   // ceinture dorée
     }
   }
 
-  // construit un minion : fn(R, ctx{ri, eye, rarity}) remplit le squelette et renvoie {height, scale, anim, float, baseY}
+  // construit un minion : fn(R, ctx{ri, eye, rarity}) remplit le squelette et renvoie {height, scale, anim, float, baseY, head}
   function minionBuilder(id, fn) {
     return function (opts) {
       opts = opts || {};
       const ri = rankIdx(opts.rank), rarity = opts.rarity || 'commun';
-      const eye = opts.eyeColor != null ? opts.eyeColor : RANK_COLORS[ri];
+      const eye = opts.eyeColor != null ? opts.eyeColor : SHADOW_EYES[ri];
       const R = new Rig();
+      FLAME_N = 0;
       const info = fn(R, { ri, eye, rarity, opts }) || {};
-      const asm = assemble(R, 'minion|' + id + '|' + ri + '|' + rarity + '|' + eye, { outline: info.outline != null ? info.outline : 0.03, eyeColor: 0xffffff, auraOpacity: 0.42, transOpacity: 0.8 });
+      const asm = assemble(R, 'minion7|' + id + '|' + ri + '|' + rarity + '|' + eye, { outline: info.outline != null ? info.outline : 0.025, eyeColor: eye, auraOpacity: 0.5, transOpacity: 0.78 });
       const sc = (info.scale || 1) * RANK_SCALE[ri] * (opts.scale || 1);
       if (R.bones.wristR) R.bones.wristR.rotation.x = info.wristR || 0;
       if (R.bones.wristL) R.bones.wristL.rotation.x = info.wristL || 0;
+      if (info.head && R.bones.head) R.bones.head.scale.setScalar(info.head);      // tête plus petite = silhouette élancée
       finish(R, asm, { height: info.height || 1.8, radius: info.radius || 0.5, walkSpeed: info.walkSpeed || 9, scale: sc, baseY: info.baseY || 0, float: info.float }, 'minion');
       const ud = R.root.userData;
       ud.anim = info.anim || 'humanoid';
       ud.minionId = id; ud.rank = RANK_IDS[ri]; ud.rarity = rarity;
       ud.rest.wristR = [info.wristR || 0, 0, 0]; ud.rest.wristL = [info.wristL || 0, 0, 0];
       ud.blade = null;
+      if (typeof info.animate === 'function') ud.animate = info.animate(R.bones, R.root);
       return R.root;
     };
   }
+  function blackHead(R) {
+    R.add('head', 'solid', SPH, SH.body, [0, 0.05, 0], [0.36, 0.36, 0.36]);
+    R.add('body', 'solid', CYL, SH.body, [0, 0.6, 0], [0.1, 0.12, 0.1]);
+  }
 
-  // --- guerrier d'ombre : épée + écu
+  // --- soldat d'ombre : fantassin en armure, heaume à fente, épée longue, cape en lambeaux
   const buildGuerrier = minionBuilder('ombre_guerrier', (R, c) => {
-    minionSkeleton(R); sLegs(R); sArms(R); sHead(R, { eye: c.eye });
-    R.add('head', 'solid', HEMI, SH.mid, [0, 0.1, -0.02], [0.43, 0.36, 0.43], [-0.2, 0, 0]);
-    R.add('head', 'solid', BOX, SH.body, [0, 0.0, 0.3], [0.06, 0.2, 0.12]);
-    R.add('body', 'solid', cylT(0.85), SH.mid, [0, 0.27, 0], [0.31, 0.54, 0.27]);
-    R.add('body', 'solid', SPH, SH.light, [0, 0.33, 0.17], [0.23, 0.18, 0.1]);
-    R.add('body', 'solid', cylT(0.9), SH.body, [0, -0.02, 0], [0.33, 0.16, 0.29]);
-    R.add('wristR', 'solid', CYL8, SH.body, [0, 0, -0.02], [0.035, 0.18, 0.035], [HPI, 0, 0]);
-    R.add('wristR', 'solid', BOX, SH.edge, [0, 0, 0.09], [0.26, 0.05, 0.06]);
-    R.add('wristR', 'blade', BOX, SH.light, [0, 0, 0.45], [0.09, 0.03, 0.66]);
-    R.add('wristR', 'blade', CONE4, SH.light, [0, 0, 0.84], [0.045, 0.12, 0.015], [HPI, 0, 0]);
-    R.add('wristR', 'glow', BOX, c.eye, [0, 0.018, 0.43], [0.018, 0.006, 0.55], null, false);
-    R.add('armL', 'solid', CYL, SH.light, [0.08, -0.3, 0.17], [0.24, 0.05, 0.24], [HPI, 0, 0]);
-    R.add('armL', 'solid', torus(0.1), SH.edge, [0.08, -0.3, 0.2], [0.24, 0.24, 0.24]);
-    wisps(R, 'body', -0.2, 7, 0.28, 0.6, SH.light);
-    rankDeco(R, c.ri); rarityDeco(R, c.rarity);
-    return { height: 1.9, wristR: -0.5, scale: 1 };
+    minionSkeleton(R); sLegs(R); sArms(R); blackHead(R);
+    R.add('head', 'solid', cylT(0.92), SH.light, [0, 0.06, -0.01], [0.4, 0.5, 0.4]);
+    R.add('head', 'solid', HEMI, SH.edge, [0, 0.3, -0.01], [0.41, 0.2, 0.41]);
+    R.add('head', 'solid', BOX, SH.body, [0, 0.05, 0.33], [0.3, 0.08, 0.08], null, false);
+    eyeSlit(R, 'head', 0.05, 0.38, 0.26, c.eye);
+    R.add('head', 'solid', BOX, SH.edge, [0, -0.08, 0.35], [0.05, 0.16, 0.05]);      // nasal
+    pauldrons(R, 0.17, 1);
+    R.add('body', 'solid', cylT(0.82), SH.mid, [0, 0.27, 0], [0.3, 0.55, 0.26]);
+    R.add('body', 'solid', SPH, SH.light, [0, 0.34, 0.15], [0.24, 0.2, 0.1]);
+    R.add('body', 'glow', BOX, c.eye, [0, 0.32, 0.25], [0.02, 0.16, 0.01], null, false);   // sillon lumineux du plastron
+    R.add('body', 'solid', cylT(0.95), SH.body, [0, -0.02, 0], [0.32, 0.15, 0.28]);
+    R.add('body', 'solid', BOX, SH.light, [0, -0.18, 0.25], [0.22, 0.32, 0.03], [-0.05, 0, 0]);
+    R.add('body', 'cape', CAPE, SH.body, [0, 0.08, -0.06], [0.34, 1.0, 0.3]);
+    R.add('wristR', 'solid', CYL8, SH.body, [0, 0, -0.02], [0.035, 0.2, 0.035], [HPI, 0, 0]);
+    R.add('wristR', 'solid', BOX, SH.edge, [0, 0, 0.1], [0.3, 0.05, 0.07]);
+    R.add('wristR', 'blade', BOX, SH.light, [0, 0, 0.52], [0.085, 0.03, 0.78]);
+    R.add('wristR', 'blade', CONE4, SH.light, [0, 0, 0.97], [0.042, 0.12, 0.015], [HPI, 0, 0]);
+    R.add('wristR', 'glow', BOX, c.eye, [0, 0.017, 0.5], [0.016, 0.006, 0.68], null, false);
+    R.add('wristR', 'aura', BOX, c.eye, [0, 0, 0.5], [0.07, 0.02, 0.74], null, false);
+    wisps(R, 'body', -0.25, 7, 0.26, 0.55);
+    rankDeco(R, c.ri, { eye: c.eye }); rarityDeco(R, c.rarity);
+    return { height: 1.95, wristR: -0.5, scale: 1, head: 0.82 };
   });
 
-  // --- archer d'ombre : capuche, arc spectral
+  // --- lancier d'ombre (invocation temporaire) : lance, petit bouclier rond, corps translucide
+  const buildSoldat = minionBuilder('soldat_ombre', (R, c) => {
+    minionSkeleton(R); sLegs(R, { w: 0.09 }); sArms(R, { w: 0.075 }); blackHead(R);
+    R.add('head', 'trans', HEMI, SH.edge, [0, 0.12, 0], [0.4, 0.36, 0.4]);
+    R.add('head', 'solid', CYL, SH.light, [0, 0.12, 0], [0.42, 0.04, 0.42]);
+    eyesPair(R, 'head', 0.04, 0.32, 0.12, c.eye);
+    R.add('body', 'trans', cylT(0.8), SH.mid, [0, 0.27, 0], [0.27, 0.52, 0.24]);
+    R.add('body', 'solid', cylT(0.95), SH.body, [0, -0.02, 0], [0.29, 0.14, 0.26]);
+    R.add('wristR', 'solid', CYL8, SH.edge, [0, 0, 0.3], [0.025, 1.5, 0.025], [HPI, 0, 0]);
+    R.add('wristR', 'blade', CONE4, SH.light, [0, 0, 1.12], [0.06, 0.26, 0.02], [HPI, 0, 0]);
+    R.add('wristR', 'aura', CONE4, c.eye, [0, 0, 1.12], [0.1, 0.32, 0.04], [HPI, 0, 0]);
+    R.add('armL', 'solid', CYL, SH.light, [0.06, -0.3, 0.15], [0.2, 0.04, 0.2], [HPI, 0, 0]);
+    R.add('armL', 'glow', torus(0.08), c.eye, [0.06, -0.3, 0.18], [0.2, 0.2, 0.2]);
+    wisps(R, 'body', -0.25, 8, 0.24, 0.7, SH.flame);
+    return { height: 1.85, wristR: -0.15, scale: 0.95, head: 0.85 };
+  });
+
+  // --- archer d'ombre : capuche profonde (visage de néant), cape courte, arc à corde lumineuse
   const buildArcherO = minionBuilder('ombre_archer', (R, c) => {
-    minionSkeleton(R); sLegs(R, { w: 0.095 }); sArms(R, { w: 0.075 }); sHead(R, { eye: c.eye });
-    R.add('head', 'solid', HEMI, SH.mid, [0, 0.08, -0.03], [0.46, 0.45, 0.46], [-0.4, 0, 0]);
-    R.add('head', 'solid', CONE, SH.mid, [0, 0.2, -0.42], [0.11, 0.34, 0.11], [-1.9, 0, 0]);
-    R.add('body', 'solid', cylT(0.8), SH.mid, [0, 0.27, 0], [0.28, 0.54, 0.25]);
-    R.add('body', 'solid', BOX, SH.light, [0, 0.3, 0.24], [0.06, 0.55, 0.03], [0, 0, 0.7], false);
-    R.add('body', 'solid', CYL, SH.body, [-0.1, 0.33, -0.32], [0.09, 0.5, 0.09], [0.18, 0, 0.3]);
-    R.add('body', 'glow', OCTA, c.eye, [-0.2, 0.62, -0.34], [0.03, 0.05, 0.03]);
-    R.add('wristL', 'blade', torus(0.05, 2.2), SH.light, [0, 0, -0.3], [0.58, 0.58, 0.58], [0, -HPI, -1.1]);
-    R.add('wristL', 'glow', BOX, c.eye, [0, 0, -0.04], [0.008, 1.0, 0.008], null, false);
-    wisps(R, 'body', -0.22, 6, 0.24, 0.55, SH.light);
-    rankDeco(R, c.ri); rarityDeco(R, c.rarity);
-    return { height: 1.9, wristL: -0.1, wristR: -0.3, scale: 0.95, walkSpeed: 10 };
+    minionSkeleton(R); sLegs(R, { w: 0.088 }); sArms(R, { w: 0.07 }); blackHead(R);
+    R.add('head', 'solid', HEMI, SH.mid, [0, 0.06, -0.03], [0.44, 0.48, 0.44], [-0.35, 0, 0]);
+    R.add('head', 'solid', CONE, SH.mid, [0, 0.12, -0.38], [0.12, 0.42, 0.12], [-2.0, 0, 0]);
+    R.add('head', 'solid', torus(0.06), SH.light, [0, 0.0, 0.18], [0.3, 0.32, 0.3], [0.25, 0, 0]);   // bord de capuche
+    eyesPair(R, 'head', 0.03, 0.28, 0.1, c.eye, 0.85);
+    R.add('body', 'solid', cylT(0.78), SH.mid, [0, 0.27, 0], [0.26, 0.54, 0.23]);
+    R.add('body', 'solid', BOX, SH.light, [0, 0.3, 0.22], [0.05, 0.56, 0.03], [0, 0, 0.7], false);
+    R.add('body', 'cape', CAPE, SH.body, [0, 0.2, -0.05], [0.3, 0.7, 0.26]);
+    // carquois et flèches de lumière
+    R.add('body', 'solid', CYL, SH.light, [-0.12, 0.33, -0.3], [0.08, 0.48, 0.08], [0.2, 0, 0.32]);
+    for (let k = 0; k < 3; k++) R.add('body', 'glow', CONE4, c.eye, [-0.2 + k * 0.03, 0.62, -0.34 + k * 0.02], [0.02, 0.07, 0.02], [0.2, 0, 0.32]);
+    // arc long (os du poignet gauche), corde et flèche encochée lumineuses
+    R.add('wristL', 'blade', torus(0.04, 2.3), SH.edge, [0, 0, -0.3], [0.62, 0.62, 0.62], [0, -HPI, -1.15]);
+    R.add('wristL', 'solid', CYL8, SH.light, [0, 0, 0], [0.04, 0.16, 0.04]);
+    R.add('wristL', 'glow', BOX, c.eye, [0, 0, -0.06], [0.008, 1.08, 0.008], null, false);
+    R.add('wristL', 'aura', BOX, c.eye, [0, 0, -0.06], [0.04, 1.1, 0.03], null, false);
+    R.add('wristL', 'glow', BOX, c.eye, [0, 0, 0.18], [0.012, 0.012, 0.5], null, false);
+    R.add('wristL', 'glow', CONE4, 0xffffff, [0, 0, 0.45], [0.03, 0.08, 0.02], [HPI, 0, 0]);
+    wisps(R, 'body', -0.25, 6, 0.22, 0.55);
+    rankDeco(R, c.ri, { eye: c.eye }); rarityDeco(R, c.rarity);
+    return { height: 1.95, wristL: -0.1, wristR: -0.3, scale: 0.96, walkSpeed: 10, head: 0.84 };
   });
 
-  // --- mage d'ombre : flottant, grand chapeau pointu, orbe
+  // --- mage d'ombre : spectre flottant encapuchonné, couronne de runes, bâton à croissant
   const buildMageO = minionBuilder('ombre_mage', (R, c) => {
-    minionSkeleton(R); sArms(R, { w: 0.09 }); sHead(R, { eye: c.eye });
-    R.add('head', 'solid', CYL, SH.body, [0, 0.3, 0], [0.52, 0.04, 0.52], [-0.12, 0, 0]);
-    R.add('head', 'solid', cylT(0.5), SH.mid, [0, 0.52, -0.02], [0.34, 0.46, 0.34], [-0.12, 0, 0]);
-    R.add('head', 'solid', CONE, SH.mid, [0, 0.9, -0.18], [0.2, 0.4, 0.2], [-0.7, 0, 0]);
-    R.add('body', 'solid', cylT(0.8), SH.mid, [0, 0.27, 0], [0.3, 0.54, 0.27]);
-    R.add('body', 'solid', ROBE, SH.mid, [0, -0.18, 0], [0.48, 0.58, 0.44]);
-    R.add('body', 'solid', torus(0.15), SH.edge, [0, -0.44, 0], [0.48, 0.44, 0.3], [HPI, 0, 0]);
-    R.add('wristR', 'solid', CYL8, SH.body, [0, 0, 0.2], [0.03, 1.1, 0.03], [HPI, 0, 0]);
-    R.add('wristR', 'glow', SPH, c.eye, [0, 0, 0.8], 0.1);
-    R.add('wristR', 'aura', SPH, c.eye, [0, 0, 0.8], 0.18);
-    wisps(R, 'body', -0.5, 8, 0.22, 0.6, SH.edge);
-    rankDeco(R, c.ri, { top: 0.55, shoulder: 0.3 }); rarityDeco(R, c.rarity, { top: 0.8 });
-    return { height: 2.2, wristR: -1.4, anim: 'wraith', float: true, baseY: 0.35, scale: 0.95 };
+    minionSkeleton(R); sArms(R, { w: 0.075 }); blackHead(R);
+    R.add('head', 'solid', HEMI, SH.mid, [0, 0.08, -0.04], [0.45, 0.52, 0.45], [-0.3, 0, 0]);
+    R.add('head', 'solid', CONE, SH.mid, [0, 0.2, -0.4], [0.13, 0.45, 0.13], [-2.1, 0, 0]);
+    eyesPair(R, 'head', 0.02, 0.28, 0.1, c.eye);
+    R.bone('runes', 'head', 0, 0.48, 0);
+    for (let k = 0; k < 3; k++) { const a = k / 3 * TAU; R.add('runes', 'glow', OCTA, c.eye, [Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32], [0.05, 0.09, 0.05]); R.add('runes', 'aura', OCTA, c.eye, [Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32], [0.1, 0.16, 0.1]); }
+    R.fx((t, B) => { if (B.runes) { B.runes.rotation.y = t * 1.6; B.runes.position.y = 0.48 + Math.sin(t * 2.2) * 0.04; } });
+    R.add('body', 'solid', cylT(0.75), SH.mid, [0, 0.27, 0], [0.28, 0.54, 0.25]);
+    R.add('body', 'solid', ROBE, SH.mid, [0, -0.18, 0], [0.44, 0.58, 0.4]);
+    R.add('body', 'glow', torus(0.02), c.eye, [0, -0.42, 0], [0.42, 0.4, 0.3], [HPI, 0, 0]);
+    R.add('body', 'solid', BOX, SH.light, [0, 0.0, 0.26], [0.12, 0.7, 0.02], [-0.05, 0, 0], false);
+    for (let k = 0; k < 3; k++) R.add('body', 'glow', OCTA, c.eye, [0, 0.2 - k * 0.2, 0.28], [0.025, 0.04, 0.01]);
+    // bâton à croissant + orbe
+    R.add('wristR', 'solid', CYL8, SH.light, [0, 0, 0.2], [0.028, 1.2, 0.028], [HPI, 0, 0]);
+    R.add('wristR', 'blade', torus(0.03, 4.0), SH.edge, [0, 0, 0.86], [0.16, 0.16, 0.16], [0, HPI, 0]);
+    R.add('wristR', 'glow', SPH, c.eye, [0, 0, 0.86], 0.07);
+    R.add('wristR', 'aura', SPH, c.eye, [0, 0, 0.86], 0.17);
+    wisps(R, 'body', -0.55, 9, 0.24, 0.75, SH.flame);
+    rankDeco(R, c.ri, { top: 0.55, shoulder: 0.3, eye: c.eye, noCrest: true }); rarityDeco(R, c.rarity);
+    return { height: 2.15, wristR: -1.4, anim: 'wraith', float: true, baseY: 0.35, scale: 0.95, head: 0.88 };
   });
 
-  // --- colosse : massif, poings énormes
+  // --- colosse : montagne d'ombre, poings-rochers, fissures lumineuses, petite tête cornue
   const buildColosse = minionBuilder('ombre_colosse', (R, c) => {
     minionSkeleton(R);
     for (const [s] of SIDES) {
       R.add('leg' + s, 'solid', CYL, SH.mid, [0, -0.2, 0], [0.16, 0.42, 0.16]);
-      R.add('leg' + s, 'solid', SPH, SH.body, [0, -0.53, 0.05], [0.18, 0.11, 0.24]);
+      R.add('leg' + s, 'solid', SPH, SH.light, [0, -0.15, 0.06], [0.18, 0.1, 0.16]);
+      R.add('leg' + s, 'solid', SPH, SH.body, [0, -0.53, 0.05], [0.19, 0.11, 0.25]);
     }
     for (const [s, sx] of SIDES) {
-      R.add('arm' + s, 'solid', CYL, SH.mid, [0, -0.2, 0], [0.14, 0.42, 0.14]);
-      R.add('arm' + s, 'solid', SPH, SH.light, [sx * 0.03, 0.04, 0], [0.24, 0.2, 0.24]);
-      R.add('arm' + s, 'solid', SPH, SH.body, [0, -0.46, 0.02], [0.17, 0.17, 0.17]);
-      for (let k = 0; k < 3; k++) R.add('arm' + s, 'solid', CONE, SH.edge, [sx * 0.03 + (k - 1) * 0.09, 0.2, 0], [0.05, 0.2, 0.05]);
+      R.add('arm' + s, 'solid', CYL, SH.mid, [0, -0.2, 0], [0.15, 0.42, 0.15]);
+      R.add('arm' + s, 'solid', SPH, SH.edge, [sx * 0.03, 0.05, 0], [0.27, 0.22, 0.27]);
+      R.add('arm' + s, 'solid', ICO, SH.light, [0, -0.47, 0.03], [0.21, 0.2, 0.21]);
+      for (let k = 0; k < 3; k++) R.add('arm' + s, 'solid', CONE, SH.edge, [sx * 0.03 + (k - 1) * 0.1, 0.24, 0], [0.055, 0.24, 0.055]);
+      R.add('arm' + s, 'glow', BOX, c.eye, [sx * 0.05, -0.2, 0.15], [0.02, 0.3, 0.01], [0, 0, sx * 0.3], false);
     }
-    R.add('head', 'solid', SPH, SH.body, [0, 0.0, 0], [0.34, 0.32, 0.34]);
-    for (const [, sx] of SIDES) {
-      R.add('head', 'eyes', SPHLO, 0xffffff, [sx * 0.12, 0.03, 0.29], [0.07, 0.04, 0.03]);
-      R.add('head', 'glow', SPHLO, c.eye, [sx * 0.12, 0.03, 0.31], [0.085, 0.05, 0.03]);
-      R.add('head', 'solid', CONE, SH.edge, [sx * 0.2, 0.28, 0], [0.07, 0.3, 0.07], [0, 0, -sx * 0.4]);
-    }
+    R.add('head', 'solid', SPH, SH.body, [0, 0.0, 0], [0.3, 0.28, 0.3]);
+    eyesPair(R, 'head', 0.03, 0.27, 0.1, c.eye, 0.9);
+    for (const [, sx] of SIDES) R.add('head', 'solid', CONE, SH.edge, [sx * 0.2, 0.22, 0], [0.07, 0.32, 0.07], [0, 0, -sx * 0.55]);
     R.add('body', 'solid', CYL, SH.body, [0, 0.52, 0], [0.12, 0.1, 0.12]);
-    R.add('body', 'solid', cylT(1.0), SH.mid, [0, 0.26, 0], [0.42, 0.62, 0.36]);
-    R.add('body', 'solid', SPH, SH.light, [0, 0.34, 0.2], [0.3, 0.22, 0.12]);
-    R.add('body', 'glow', OCTA, c.eye, [0, 0.34, 0.31], [0.06, 0.09, 0.04]);
-    R.add('body', 'solid', cylT(0.95), SH.body, [0, -0.04, 0], [0.43, 0.2, 0.37]);
-    wisps(R, 'body', -0.14, 8, 0.36, 0.55, SH.light);
-    rankDeco(R, c.ri, { top: 0.4, shoulder: 0.35 }); rarityDeco(R, c.rarity, { top: 0.4 });
-    return { height: 1.7, scale: 1.45, anim: 'knight', walkSpeed: 7, radius: 0.55 };
+    R.add('body', 'solid', cylT(1.05), SH.mid, [0, 0.26, 0], [0.44, 0.62, 0.38]);
+    R.add('body', 'solid', SPH, SH.light, [0, 0.34, 0.2], [0.32, 0.23, 0.13]);
+    // fissures lumineuses sur le torse
+    R.add('body', 'glow', BOX, c.eye, [0.06, 0.38, 0.32], [0.02, 0.2, 0.01], [0, 0, 0.5], false);
+    R.add('body', 'glow', BOX, c.eye, [-0.08, 0.28, 0.33], [0.02, 0.16, 0.01], [0, 0, -0.6], false);
+    R.add('body', 'glow', OCTA, c.eye, [0, 0.33, 0.34], [0.06, 0.09, 0.03]);
+    for (let k = 0; k < 4; k++) R.add('body', 'solid', CONE, SH.edge, [(k - 1.5) * 0.14, 0.52, -0.26], [0.06, 0.26, 0.06], [-0.5, 0, 0]);
+    R.add('body', 'solid', cylT(0.95), SH.body, [0, -0.04, 0], [0.45, 0.2, 0.39]);
+    wisps(R, 'body', -0.16, 9, 0.38, 0.6);
+    rankDeco(R, c.ri, { top: 0.36, shoulder: 0.35, eye: c.eye, wide: 0.2 }); rarityDeco(R, c.rarity);
+    return { height: 1.75, scale: 1.45, anim: 'knight', walkSpeed: 7, radius: 0.55 };
   });
 
-  // --- chevalier : heaume, grande épée, bouclier-tour
+  // --- chevalier d'ombre : armure de plates, heaume cornu à crête de flamme, bouclier-tour, épée à deux mains
   const buildChevalier = minionBuilder('ombre_chevalier', (R, c) => {
-    minionSkeleton(R); sLegs(R, { w: 0.12 }); sArms(R, { w: 0.095 }); sHead(R, { eye: c.eye });
-    R.add('head', 'solid', cylT(0.95), SH.light, [0, 0.07, -0.01], [0.43, 0.56, 0.43]);
+    minionSkeleton(R); sLegs(R, { w: 0.11, spike: true }); sArms(R, { w: 0.09 }); blackHead(R);
+    R.add('head', 'solid', cylT(0.95), SH.light, [0, 0.07, -0.01], [0.42, 0.56, 0.42]);
     R.add('head', 'solid', BOX, SH.body, [0, 0.07, 0.32], [0.34, 0.07, 0.1], null, false);
-    R.add('head', 'glow', BOX, c.eye, [0, 0.07, 0.375], [0.28, 0.03, 0.02], null, false);
-    R.add('head', 'solid', CONE, SH.edge, [0, 0.58, -0.04], [0.06, 0.3, 0.2], [-0.15, 0, 0]);
-    R.add('body', 'solid', cylT(0.9), SH.light, [0, 0.27, 0], [0.34, 0.54, 0.3]);
-    R.add('body', 'solid', SPH, SH.edge, [0, 0.33, 0.19], [0.24, 0.19, 0.11]);
-    R.add('body', 'solid', cylT(0.9), SH.body, [0, -0.04, 0], [0.36, 0.2, 0.32]);
-    R.add('body', 'solid', BOX, SH.mid, [0, -0.2, 0.28], [0.3, 0.5, 0.04], [-0.06, 0, 0]);
-    for (const [s, sx] of SIDES) {
-      R.add('arm' + s, 'solid', SPH, SH.light, [sx * 0.03, 0.03, 0], [0.2, 0.16, 0.2]);
-      R.add('arm' + s, 'solid', CONE, SH.edge, [sx * 0.1, 0.14, 0], [0.04, 0.2, 0.04], [0, 0, -sx * 0.9]);
+    eyeSlit(R, 'head', 0.07, 0.375, 0.3, c.eye);
+    R.add('head', 'solid', BOX, SH.edge, [0, -0.1, 0.34], [0.26, 0.12, 0.04]);
+    for (const [, sx] of SIDES) {           // cornes recourbées
+      R.seg('head', 'solid', CONE, SH.edge, [sx * 0.2, 0.25, 0], [sx * 0.42, 0.42, -0.05], 0.07);
+      R.seg('head', 'solid', CONE, SH.edge, [sx * 0.42, 0.42, -0.05], [sx * 0.46, 0.66, -0.08], 0.045);
     }
-    R.add('body', 'cape', CAPE, SH.body, [0, 0.1, -0.04], [0.36, 0.95, 0.33]);
-    R.add('wristR', 'solid', CYL8, SH.body, [0, 0, -0.02], [0.035, 0.2, 0.035], [HPI, 0, 0]);
-    R.add('wristR', 'solid', BOX, SH.edge, [0, 0, 0.1], [0.36, 0.06, 0.07]);
-    R.add('wristR', 'blade', BOX, SH.edge, [0, 0, 0.58], [0.12, 0.035, 0.9]);
-    R.add('wristR', 'blade', CONE4, SH.edge, [0, 0, 1.13], [0.06, 0.15, 0.02], [HPI, 0, 0]);
-    R.add('wristR', 'glow', BOX, c.eye, [0, 0.02, 0.56], [0.02, 0.006, 0.78], null, false);
-    R.add('armL', 'solid', BOX, SH.light, [0.1, -0.28, 0.2], [0.34, 0.5, 0.05]);
-    R.add('armL', 'solid', BOX, SH.edge, [0.1, -0.28, 0.23], [0.06, 0.42, 0.02], null, false);
-    R.add('armL', 'glow', SPH, c.eye, [0.1, -0.24, 0.26], 0.04);
-    wisps(R, 'body', -0.18, 7, 0.3, 0.55, SH.light);
-    rankDeco(R, c.ri, { top: 0.5 }); rarityDeco(R, c.rarity, { top: 0.55 });
-    return { height: 2.0, wristR: -0.45, scale: 1.05, anim: 'knight', walkSpeed: 8 };
+    shadowFlame(R, 'head', 0, 0.36, -0.06, 0.62, c.eye, 5);        // crête de flamme d'ombre
+    pauldrons(R, 0.2, 2);
+    R.add('body', 'solid', cylT(0.9), SH.light, [0, 0.27, 0], [0.34, 0.56, 0.3]);
+    R.add('body', 'solid', SPH, SH.edge, [0, 0.33, 0.19], [0.25, 0.2, 0.11]);
+    R.add('body', 'glow', OCTA, c.eye, [0, 0.35, 0.3], [0.04, 0.07, 0.02]);
+    R.add('body', 'solid', cylT(0.9), SH.body, [0, -0.04, 0], [0.36, 0.2, 0.32]);
+    R.add('body', 'solid', BOX, SH.mid, [0, -0.22, 0.28], [0.3, 0.48, 0.04], [-0.06, 0, 0]);
+    R.add('body', 'cape', CAPE, SH.body, [0, 0.12, -0.05], [0.4, 1.1, 0.36]);
+    // épée à deux mains
+    R.add('wristR', 'solid', CYL8, SH.body, [0, 0, -0.04], [0.035, 0.26, 0.035], [HPI, 0, 0]);
+    R.add('wristR', 'solid', BOX, SH.edge, [0, 0, 0.1], [0.4, 0.06, 0.08]);
+    R.add('wristR', 'blade', BOX, SH.edge, [0, 0, 0.64], [0.13, 0.035, 1.0]);
+    R.add('wristR', 'blade', CONE4, SH.edge, [0, 0, 1.24], [0.065, 0.17, 0.02], [HPI, 0, 0]);
+    R.add('wristR', 'glow', BOX, c.eye, [0, 0.02, 0.62], [0.022, 0.006, 0.86], null, false);
+    R.add('wristR', 'aura', BOX, c.eye, [0, 0, 0.62], [0.12, 0.03, 0.95], null, false);
+    // bouclier-tour à blason lumineux
+    R.add('armL', 'solid', BOX, SH.light, [0.1, -0.28, 0.2], [0.36, 0.56, 0.05]);
+    R.add('armL', 'solid', BOX, SH.edge, [0.1, -0.28, 0.23], [0.3, 0.5, 0.02], null, false);
+    R.add('armL', 'glow', OCTA, c.eye, [0.1, -0.24, 0.26], [0.07, 0.12, 0.02]);
+    R.add('armL', 'aura', OCTA, c.eye, [0.1, -0.24, 0.27], [0.13, 0.2, 0.03]);
+    wisps(R, 'body', -0.2, 8, 0.3, 0.55);
+    rankDeco(R, c.ri, { top: 0.5, eye: c.eye, noCrest: true }); rarityDeco(R, c.rarity);
+    return { height: 2.05, wristR: -0.45, scale: 1.07, anim: 'knight', walkSpeed: 8, head: 0.86 };
   });
 
-  // --- bête d'ombre : quadrupède (les « bras » sont les pattes avant)
+  // --- bête d'ombre : loup élancé, crinière de flammes d'ombre, yeux en fente, queue de fumée
   const buildBete = minionBuilder('ombre_bete', (R, c) => {
     R.bone('legL', 'root', 0.16, 0.5, -0.38); R.bone('legR', 'root', -0.16, 0.5, -0.38);
     R.bone('body', 'root', 0, 0.55, 0);
-    R.bone('head', 'body', 0, 0.12, 0.62);
+    R.bone('head', 'body', 0, 0.16, 0.64);
     R.bone('armL', 'body', 0.16, -0.05, 0.38); R.bone('armR', 'body', -0.16, -0.05, 0.38);
     R.bone('wristL', 'armL', 0, -0.3, 0); R.bone('wristR', 'armR', 0, -0.3, 0);
-    R.bone('tail', 'body', 0, 0.12, -0.55);
+    R.bone('tail', 'body', 0, 0.12, -0.58);
     for (const [s] of SIDES) {
-      R.add('leg' + s, 'solid', CYL, SH.mid, [0, -0.2, 0.0], [0.09, 0.4, 0.09]);
-      R.add('leg' + s, 'solid', SPH, SH.body, [0, -0.45, 0.05], [0.1, 0.07, 0.15]);
-      R.add('arm' + s, 'solid', CYL, SH.mid, [0, -0.2, 0.0], [0.09, 0.42, 0.09]);
-      R.add('arm' + s, 'solid', SPH, SH.body, [0, -0.45, 0.05], [0.1, 0.07, 0.15]);
+      R.add('leg' + s, 'solid', CYL, SH.mid, [0, -0.2, 0.0], [0.085, 0.4, 0.085]);
+      R.add('leg' + s, 'solid', SPH, SH.body, [0, -0.45, 0.06], [0.09, 0.06, 0.15]);
+      R.add('arm' + s, 'solid', CYL, SH.mid, [0, -0.2, 0.0], [0.085, 0.42, 0.085]);
+      R.add('arm' + s, 'solid', SPH, SH.body, [0, -0.45, 0.06], [0.09, 0.06, 0.15]);
+      for (let k = 0; k < 3; k++) R.add('arm' + s, 'solid', CONE4, SH.bone, [(k - 1) * 0.035, -0.47, 0.19], [0.015, 0.05, 0.015], [HPI, 0, 0], false);
     }
-    R.add('body', 'solid', SPH, SH.mid, [0, 0.1, 0], [0.3, 0.3, 0.62]);
-    R.add('body', 'solid', SPH, SH.light, [0, 0.2, 0.15], [0.24, 0.2, 0.4]);
-    for (let k = 0; k < 4; k++) R.add('body', 'solid', CONE, SH.edge, [0, 0.38, -0.3 + k * 0.22], [0.05, 0.2, 0.06]);
-    R.add('head', 'solid', SPH, SH.body, [0, 0, 0], [0.26, 0.24, 0.3]);
-    R.add('head', 'solid', SPH, SH.mid, [0, -0.06, 0.28], [0.16, 0.12, 0.22]);
+    R.add('body', 'solid', SPH, SH.mid, [0, 0.1, 0], [0.27, 0.28, 0.64]);
+    R.add('body', 'solid', SPH, SH.light, [0, 0.18, 0.2], [0.24, 0.22, 0.38]);
+    R.add('head', 'solid', SPH, SH.body, [0, 0, 0], [0.22, 0.21, 0.27]);
+    R.add('head', 'solid', cylT(0.6), SH.mid, [0, -0.05, 0.3], [0.13, 0.32, 0.12], [HPI, 0, 0]);   // museau long
+    R.add('head', 'solid', SPH, SH.body, [0, -0.04, 0.46], [0.06, 0.05, 0.05]);
     for (const [, sx] of SIDES) {
-      R.add('head', 'solid', CONE, SH.mid, [sx * 0.14, 0.26, -0.05], [0.07, 0.24, 0.05], [0, 0, -sx * 0.25]);
-      R.add('head', 'glow', SPHLO, c.eye, [sx * 0.12, 0.05, 0.2], [0.07, 0.05, 0.03]);
+      R.add('head', 'solid', CONE, SH.mid, [sx * 0.12, 0.24, -0.06], [0.06, 0.26, 0.05], [0, 0, -sx * 0.2]);
+      R.add('head', 'glow', BOX, c.eye, [sx * 0.11, 0.05, 0.2], [0.09, 0.025, 0.02], [0, 0, sx * 0.35], false);
+      R.add('head', 'aura', BOX, c.eye, [sx * 0.11, 0.05, 0.19], [0.18, 0.08, 0.03], [0, 0, sx * 0.35], false);
     }
-    R.add('head', 'solid', CONE4, SH.bone, [0.06, -0.14, 0.4], [0.025, 0.07, 0.02], [PI, 0, 0], false);
-    R.add('head', 'solid', CONE4, SH.bone, [-0.06, -0.14, 0.4], [0.025, 0.07, 0.02], [PI, 0, 0], false);
-    R.add('tail', 'solid', CONE, SH.mid, [0, 0, -0.25], [0.09, 0.6, 0.09], [HPI + 0.5, 0, 0]);
-    R.add('tail', 'aura', CONE, SH.edge, [0, 0.05, -0.4], [0.14, 0.7, 0.14], [HPI + 0.5, 0, 0]);
-    wisps(R, 'body', -0.12, 6, 0.32, 0.45, SH.light);
-    if (c.ri >= 3) { R.add('body', 'glow', torus(0.03), RANK_COLORS[c.ri], [0, 0.12, 0.0], [0.42, 0.42, 0.42], [HPI, 0, 0]); }
-    if (c.ri >= 4) for (let k = 0; k < 4; k++) R.add('body', 'aura', CONE, RANK_COLORS[c.ri], [0, 0.42 + (k % 2) * 0.06, -0.25 + k * 0.2], [0.07, 0.3, 0.07]);
-    if (c.ri >= 5) R.add('body', 'aura', SPH, RANK_COLORS[c.ri], [0, 0.15, 0], [0.5, 0.5, 0.9]);
-    if (c.ri >= 1) for (const [s, sx] of SIDES) R.add('head', 'solid', CONE, SH.edge, [sx * 0.1, 0.18, 0.0], [0.04, 0.2 + c.ri * 0.02, 0.04], [0, 0, -sx * 0.3]);
-    rarityDeco(R, c.rarity, { top: 0.3 });
+    R.add('head', 'solid', CONE4, SH.bone, [0.05, -0.12, 0.42], [0.022, 0.07, 0.02], [PI, 0, 0], false);
+    R.add('head', 'solid', CONE4, SH.bone, [-0.05, -0.12, 0.42], [0.022, 0.07, 0.02], [PI, 0, 0], false);
+    // crinière de flammes d'ombre le long de l'échine
+    for (let k = 0; k < 4; k++) shadowFlame(R, 'body', 0, 0.34, 0.4 - k * 0.25, 0.42 - k * 0.05, c.eye, 3, -0.5);
+    R.add('tail', 'solid', CONE, SH.mid, [0, 0, -0.25], [0.08, 0.6, 0.08], [HPI + 0.5, 0, 0]);
+    R.add('tail', 'aura', CONE, SH.flame, [0, 0.05, -0.42], [0.16, 0.8, 0.16], [HPI + 0.5, 0, 0]);
+    R.add('tail', 'aura', CONE, c.eye, [0, 0.07, -0.5], [0.06, 0.5, 0.06], [HPI + 0.5, 0, 0]);
+    wisps(R, 'body', -0.12, 6, 0.32, 0.45);
+    if (c.ri >= 3) groundRune(R, c.eye, 0.85);
+    if (c.ri >= 5) wisps(R, 'body', -0.05, 8, 0.4, 0.8, SH.flame);
+    rarityDeco(R, c.rarity);
     R.fx((t, B) => { if (B.tail) B.tail.rotation.y = Math.sin(t * 5) * 0.4; });
-    return { height: 1.2, scale: 1.0, walkSpeed: 14, radius: 0.55 };
+    return { height: 1.2, scale: 1.05, walkSpeed: 14, radius: 0.55 };
   });
 
-  // --- faucheur (rare) : spectre élancé à faux, flottant
+  // --- faucheur (rare) : spectre à masque d'os, chaînes, grande faux au fil lumineux
   const buildFaucheur = minionBuilder('ombre_faucheur', (R, c) => {
-    minionSkeleton(R); sArms(R, { w: 0.07 });
-    R.add('head', 'solid', SPH, SH.body, [0, 0.03, 0], [0.34, 0.32, 0.34]);
-    R.add('head', 'solid', HEMI, SH.mid, [0, 0.08, -0.03], [0.46, 0.5, 0.46], [-0.4, 0, 0]);
-    R.add('head', 'solid', CONE, SH.mid, [0, 0.2, -0.44], [0.13, 0.4, 0.13], [-1.9, 0, 0]);
-    for (const [, sx] of SIDES) {
-      R.add('head', 'eyes', SPHLO, 0xffffff, [sx * 0.11, 0.05, 0.29], [0.07, 0.04, 0.03]);
-      R.add('head', 'glow', SPHLO, c.eye, [sx * 0.11, 0.05, 0.31], [0.085, 0.05, 0.03]);
+    minionSkeleton(R); sArms(R, { w: 0.065 }); blackHead(R);
+    R.add('head', 'solid', HEMI, SH.mid, [0, 0.08, -0.03], [0.46, 0.52, 0.46], [-0.4, 0, 0]);
+    R.add('head', 'solid', CONE, SH.mid, [0, 0.2, -0.44], [0.13, 0.44, 0.13], [-1.95, 0, 0]);
+    R.add('head', 'solid', SPH, SH.bone, [0, 0.0, 0.2], [0.2, 0.24, 0.14]);                       // masque d'os
+    R.add('head', 'solid', BOX, SH.body, [0, -0.12, 0.33], [0.12, 0.03, 0.02], null, false);
+    eyesPair(R, 'head', 0.03, 0.33, 0.075, c.eye, 0.8);
+    R.add('body', 'solid', cylT(0.7), SH.mid, [0, 0.3, 0], [0.25, 0.62, 0.21]);
+    R.add('body', 'solid', ROBE, SH.mid, [0, -0.22, 0], [0.4, 0.7, 0.36]);
+    R.add('body', 'cape', CAPE, SH.body, [0, 0.14, -0.04], [0.36, 1.15, 0.3]);
+    for (let k = 0; k < 7; k++) { const a = k / 7 * TAU; R.add('body', 'solid', torus(0.3), SH.edge, [Math.cos(a) * 0.3, 0.05 + Math.sin(a * 2) * 0.03, Math.sin(a) * 0.27], [0.05, 0.05, 0.05], [0, -a, HPI]); }  // chaîne
+    R.add('wristR', 'solid', CYL8, SH.body, [0, 0, 0.2], [0.03, 1.35, 0.03], [HPI, 0, 0]);
+    const BL = [[0, 0.04, 0.9], [0, -0.1, 1.02], [0, -0.28, 1.05], [0, -0.45, 0.99], [0, -0.58, 0.86], [0, -0.66, 0.7]];
+    for (let i = 0; i < BL.length - 1; i++) {
+      R.seg('wristR', 'blade', BOX, SH.light, BL[i], BL[i + 1], 0.03, (0.08 - i * 0.009) * 2, true);
+      R.seg('wristR', 'glow', BOX, c.eye, [BL[i][0], BL[i][1] - 0.04, BL[i][2] + 0.05], [BL[i + 1][0], BL[i + 1][1] - 0.04, BL[i + 1][2] + 0.05], 0.012, 0.012, false);
     }
-    R.add('body', 'solid', cylT(0.7), SH.mid, [0, 0.3, 0], [0.26, 0.62, 0.22]);
-    R.add('body', 'solid', ROBE, SH.mid, [0, -0.22, 0], [0.42, 0.7, 0.38]);
-    R.add('body', 'solid', torus(0.16), SH.edge, [0, -0.52, 0], [0.42, 0.4, 0.26], [HPI, 0, 0]);
-    R.add('body', 'cape', CAPE, SH.body, [0, 0.14, -0.04], [0.36, 1.1, 0.3]);
-    for (const [s, sx] of SIDES) R.add('arm' + s, 'solid', CONE, SH.edge, [sx * 0.1, 0.14, 0], [0.05, 0.26, 0.05], [0, 0, -sx * 0.9]);
-    R.add('wristR', 'solid', CYL8, SH.body, [0, 0, 0.2], [0.03, 1.3, 0.03], [HPI, 0, 0]);
-    const BL = [[0, 0.04, 0.9], [0, -0.1, 1.0], [0, -0.26, 1.03], [0, -0.42, 0.97], [0, -0.55, 0.85], [0, -0.63, 0.7]];
-    for (let i = 0; i < BL.length - 1; i++) R.seg('wristR', 'blade', BOX, SH.bone, BL[i], BL[i + 1], 0.03, (0.075 - i * 0.008) * 2, true);
-    R.add('wristR', 'glow', SPHLO, c.eye, [0, -0.3, 1.02], 0.025);
-    wisps(R, 'body', -0.6, 8, 0.2, 0.7, SH.edge);
-    rankDeco(R, c.ri, { top: 0.5, shoulder: 0.3 });
-    R.add('body', 'aura', torus(0.04), 0x6fa8ff, [0, 0.1, 0], [0.62, 0.62, 0.62], [HPI, 0, 0]);
-    return { height: 2.2, wristR: -1.45, anim: 'wraith', float: true, baseY: 0.4, scale: 1.0 };
+    R.add('wristR', 'aura', SPH, c.eye, [0, -0.32, 1.0], [0.12, 0.3, 0.12]);
+    wisps(R, 'body', -0.6, 9, 0.2, 0.8, SH.flame);
+    rankDeco(R, c.ri, { top: 0.5, shoulder: 0.3, eye: c.eye, noCrest: true });
+    return { height: 2.2, wristR: -1.45, anim: 'wraith', float: true, baseY: 0.4, scale: 1.02, head: 0.9 };
   });
 
-  // --- titan (légendaire) : géant cornu à couronne de flammes
+  // --- titan (légendaire) : géant cornu, couronne de flammes, cœur ardent, chaînes brisées
   const buildTitan = minionBuilder('ombre_titan', (R, c) => {
     minionSkeleton(R);
+    const gold = 0xffc233;
     for (const [s] of SIDES) {
       R.add('leg' + s, 'solid', CYL, SH.mid, [0, -0.2, 0], [0.17, 0.42, 0.17]);
       R.add('leg' + s, 'solid', SPH, SH.body, [0, -0.53, 0.05], [0.19, 0.11, 0.26]);
     }
     for (const [s, sx] of SIDES) {
       R.add('arm' + s, 'solid', CYL, SH.mid, [0, -0.2, 0], [0.15, 0.42, 0.15]);
-      R.add('arm' + s, 'solid', SPH, SH.edge, [sx * 0.03, 0.05, 0], [0.27, 0.22, 0.27]);
-      R.add('arm' + s, 'solid', SPH, SH.body, [0, -0.46, 0.02], [0.18, 0.18, 0.18]);
+      R.add('arm' + s, 'solid', SPH, SH.edge, [sx * 0.03, 0.05, 0], [0.28, 0.23, 0.28]);
+      R.add('arm' + s, 'solid', SPH, SH.body, [0, -0.46, 0.02], [0.19, 0.19, 0.19]);
       for (let k = 0; k < 3; k++) R.add('arm' + s, 'solid', CONE, SH.light, [sx * (0.05 + k * 0.08), 0.2 + k * 0.05, 0], [0.06, 0.3, 0.06], [0, 0, -sx * (0.3 + k * 0.3)]);
+      R.add('arm' + s, 'solid', torus(0.25), SH.edge, [0, -0.3, 0], [0.17, 0.17, 0.12], [HPI, 0, 0]);      // bracelet de chaîne
+      R.add('arm' + s, 'solid', torus(0.3), SH.edge, [0, -0.36, 0.15], [0.06, 0.06, 0.06], [0, HPI, 0]);
     }
-    R.add('head', 'solid', SPH, SH.body, [0, 0.0, 0], [0.36, 0.34, 0.36]);
-    R.add('head', 'solid', BOX, SH.light, [0, -0.1, 0.3], [0.26, 0.08, 0.1], null, false);
+    R.add('head', 'solid', SPH, SH.body, [0, 0.0, 0], [0.34, 0.32, 0.34]);
+    R.add('head', 'solid', BOX, SH.light, [0, -0.1, 0.28], [0.26, 0.08, 0.1], null, false);
+    eyesPair(R, 'head', 0.04, 0.3, 0.12, c.eye);
     for (const [, sx] of SIDES) {
-      R.add('head', 'eyes', SPHLO, 0xffffff, [sx * 0.13, 0.04, 0.31], [0.08, 0.045, 0.03]);
-      R.add('head', 'glow', SPHLO, c.eye, [sx * 0.13, 0.04, 0.33], [0.095, 0.055, 0.03]);
-      R.add('head', 'solid', CONE, SH.edge, [sx * 0.24, 0.3, 0], [0.09, 0.5, 0.09], [0, 0, -sx * 0.6]);
-      R.add('head', 'solid', CONE, SH.light, [sx * 0.32, 0.16, 0], [0.06, 0.34, 0.06], [0, 0, -sx * 1.1]);
+      R.seg('head', 'solid', CONE, SH.edge, [sx * 0.2, 0.2, 0], [sx * 0.45, 0.5, -0.1], 0.1);
+      R.seg('head', 'solid', CONE, SH.edge, [sx * 0.45, 0.5, -0.1], [sx * 0.4, 0.82, -0.2], 0.06);
     }
-    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; R.add('head', 'aura', CONE, 0xffc233, [Math.cos(a) * 0.3, 0.42, Math.sin(a) * 0.3], [0.07, 0.34, 0.07]); }
+    shadowFlame(R, 'head', 0, 0.3, 0, 0.9, gold, 6);
     R.add('body', 'solid', CYL, SH.body, [0, 0.52, 0], [0.13, 0.1, 0.13]);
     R.add('body', 'solid', cylT(1.0), SH.mid, [0, 0.26, 0], [0.46, 0.64, 0.4]);
     R.add('body', 'solid', SPH, SH.light, [0, 0.34, 0.22], [0.34, 0.24, 0.13]);
-    R.add('body', 'glow', OCTA, 0xffc233, [0, 0.34, 0.34], [0.07, 0.11, 0.04]);
+    R.bone('core', 'body', 0, 0.34, 0.33);
+    R.add('core', 'glow', OCTA, gold, [0, 0, 0], [0.08, 0.12, 0.05]);
+    R.add('core', 'aura', SPH, gold, [0, 0, 0], [0.2, 0.22, 0.08]);
+    R.fx((t, B) => { if (B.core) { const k = 1 + Math.sin(t * 4) * 0.15; B.core.scale.set(k, k, 1); } });
     R.add('body', 'solid', cylT(0.95), SH.body, [0, -0.04, 0], [0.47, 0.22, 0.41]);
-    R.add('body', 'cape', CAPE, SH.body, [0, 0.12, -0.05], [0.45, 1.0, 0.4]);
-    R.add('body', 'aura', torus(0.06), 0xffc233, [0, 0.1, 0], [0.9, 0.9, 0.9], [HPI, 0, 0]);
-    wisps(R, 'body', -0.16, 9, 0.42, 0.6, SH.edge);
-    rankDeco(R, Math.max(c.ri, 2), { top: 0.5, shoulder: 0.35 });
+    R.add('body', 'cape', CAPE, SH.body, [0, 0.12, -0.05], [0.46, 1.05, 0.4]);
+    wisps(R, 'body', -0.16, 10, 0.44, 0.65, SH.flame);
+    groundRune(R, gold, 1.0);
+    rankDeco(R, Math.max(c.ri, 3), { top: 0.5, shoulder: 0.35, eye: c.eye, noCrest: true });
     return { height: 1.8, scale: 1.7, anim: 'knight', walkSpeed: 6, radius: 0.6 };
+  });
+
+
+  // --- DRAGON D'OMBRE (légendaire, volant) : la plus puissante des ombres
+  //  vol permanent (ailes qui battent, ondulation de la queue), souffle d'ombre, ombre portée au sol
+  const buildDragon = minionBuilder('ombre_dragon', (R, c) => {
+    const FLY = 1.55, col = c.eye;
+    R.bone('body', 'root', 0, 0, 0);
+    R.bone('neck', 'body', 0, 0.16, 0.62);
+    R.bone('head', 'neck', 0, 0.42, 0.42);
+    R.bone('jaw', 'head', 0, -0.08, 0.06);
+    R.bone('wingL', 'body', 0.3, 0.26, 0.18); R.bone('wingR', 'body', -0.3, 0.26, 0.18);
+    R.bone('legL', 'body', 0.22, -0.2, -0.28); R.bone('legR', 'body', -0.22, -0.2, -0.28);
+    R.bone('armL', 'body', 0.2, -0.16, 0.42); R.bone('armR', 'body', -0.2, -0.16, 0.42);
+    R.bone('tail', 'body', 0, 0.02, -0.78); R.bone('tail2', 'tail', 0, 0, -0.62);
+    // ombre portée sur le sol (le dragon vole au-dessus)
+    R.bone('gshadow', 'root', 0, -FLY + 0.03, 0);
+    R.add('gshadow', 'solid', CYL, 0x000000, [0, 0, 0], [1.05, 0.01, 1.5], null, false);
+    // corps
+    R.add('body', 'solid', SPH, SH.mid, [0, 0, 0], [0.44, 0.4, 0.88]);
+    R.add('body', 'solid', SPH, SH.light, [0, -0.12, 0.2], [0.32, 0.26, 0.6]);
+    for (let k = 0; k < 5; k++) R.add('body', 'solid', BOX, SH.edge, [0, -0.32, 0.45 - k * 0.22], [0.26 - k * 0.02, 0.04, 0.16]);   // plaques du ventre
+    for (let k = 0; k < 6; k++) R.add('body', 'solid', CONE, SH.edge, [0, 0.38 - Math.abs(k - 1.5) * 0.02, 0.55 - k * 0.24], [0.06, 0.24 - k * 0.015, 0.1], [-0.35, 0, 0]);   // crête dorsale
+    R.add('body', 'glow', BOX, col, [0, 0.1, 0.42], [0.02, 0.05, 0.4], [-0.2, 0, 0], false);       // veine lumineuse
+    // cou + tête
+    R.seg('neck', 'solid', CYL, SH.mid, [0, -0.05, -0.1], [0, 0.42, 0.42], 0.22);
+    for (let k = 0; k < 3; k++) R.add('neck', 'solid', CONE, SH.edge, [0, 0.12 + k * 0.13, 0.04 + k * 0.13], [0.04, 0.16, 0.07], [-0.6, 0, 0]);
+    R.add('head', 'solid', SPH, SH.body, [0, 0.0, 0.0], [0.24, 0.22, 0.3]);
+    R.add('head', 'solid', BOX, SH.mid, [0, -0.01, 0.32], [0.24, 0.12, 0.38], [0.08, 0, 0]);       // museau
+    R.add('head', 'solid', SPH, SH.light, [0, 0.06, 0.26], [0.16, 0.08, 0.26]);
+    for (const [, sx] of SIDES) {
+      R.seg('head', 'solid', CONE, SH.edge, [sx * 0.12, 0.12, -0.08], [sx * 0.24, 0.26, -0.42], 0.06);   // cornes balayées vers l'arrière
+      R.seg('head', 'solid', CONE, SH.edge, [sx * 0.17, 0.0, -0.12], [sx * 0.3, 0.02, -0.36], 0.04);
+      R.add('head', 'glow', BOX, col, [sx * 0.11, 0.08, 0.2], [0.1, 0.025, 0.02], [0, -sx * 0.35, sx * 0.25], false);
+      R.add('head', 'aura', BOX, col, [sx * 0.11, 0.08, 0.19], [0.2, 0.08, 0.03], [0, -sx * 0.35, sx * 0.25], false);
+      R.add('head', 'solid', CONE4, SH.bone, [sx * 0.08, -0.08, 0.46], [0.022, 0.07, 0.02], [PI, 0, 0], false);   // crocs
+    }
+    R.add('jaw', 'solid', BOX, SH.body, [0, -0.04, 0.3], [0.2, 0.06, 0.34], [0.05, 0, 0]);
+    R.add('jaw', 'aura', SPH, col, [0, 0.03, 0.32], [0.1, 0.06, 0.22]);                      // gueule incandescente
+    shadowFlame(R, 'head', 0, 0.14, -0.2, 0.45, col, 3, -0.6);
+    // ailes : bras osseux + membrane + griffes, veines lumineuses
+    for (const [s, sx] of SIDES) {
+      const w = 'wing' + s;
+      R.seg(w, 'solid', CYL, SH.edge, [0, 0, 0], [sx * 0.9, 0.12, 0.2], 0.05);
+      R.seg(w, 'solid', CYL, SH.edge, [sx * 0.9, 0.12, 0.2], [sx * 1.9, 0.08, 0.3], 0.035);
+      R.add(w, 'solid', CONE, SH.bone, [sx * 0.92, 0.2, 0.22], [0.035, 0.14, 0.035], [0, 0, -sx * 0.4], false);
+      R.add(w, 'cape', WING, SH.body, [0, 0, 0], [sx * 1.0, 1, 1]);
+      R.seg(w, 'glow', BOX, col, [sx * 0.3, 0.02, 0.05], [sx * 1.4, 0.02, -0.45], 0.012, 0.012, false);
+      R.seg(w, 'glow', BOX, col, [sx * 0.9, 0.04, 0.15], [sx * 1.95, 0.02, -0.25], 0.012, 0.012, false);
+      R.add(w, 'aura', CONE, SH.flame, [sx * 2.2, 0.0, 0.0], [0.12, 0.6, 0.12], [HPI, 0, 0]);       // fumée au bout de l'aile
+      // pattes repliées (vol)
+      R.add('leg' + s, 'solid', CYL, SH.mid, [0, -0.15, 0], [0.11, 0.32, 0.11], [0.6, 0, 0]);
+      R.add('leg' + s, 'solid', SPH, SH.body, [0, -0.3, 0.15], [0.1, 0.08, 0.14]);
+      R.add('arm' + s, 'solid', CYL, SH.mid, [0, -0.12, 0.04], [0.08, 0.26, 0.08], [0.9, 0, 0]);
+      for (let k = 0; k < 3; k++) R.add('arm' + s, 'solid', CONE4, SH.bone, [(k - 1) * 0.04, -0.2, 0.2], [0.015, 0.06, 0.015], [HPI, 0, 0], false);
+    }
+    // queue en deux segments, terminée par une lame et une flamme
+    R.add('tail', 'solid', CONE, SH.mid, [0, 0, -0.3], [0.2, 0.7, 0.18], [-HPI, 0, 0]);
+    for (let k = 0; k < 3; k++) R.add('tail', 'solid', CONE, SH.edge, [0, 0.14, -0.1 - k * 0.2], [0.04, 0.14, 0.06], [-0.4, 0, 0]);
+    R.add('tail2', 'solid', CONE, SH.mid, [0, 0, -0.32], [0.1, 0.68, 0.1], [-HPI, 0, 0]);
+    R.add('tail2', 'blade', CONE4, SH.edge, [0, 0, -0.7], [0.18, 0.26, 0.03], [-HPI, 0, 0]);
+    R.add('tail2', 'aura', CONE, col, [0, 0, -0.78], [0.1, 0.5, 0.1], [-HPI, 0, 0]);
+    wisps(R, 'body', -0.3, 8, 0.32, 0.7, SH.flame);
+    if (c.ri >= 4) { shadowFlame(R, 'body', 0, 0.32, 0.1, 0.6, col, 4, -0.3); shadowFlame(R, 'body', 0, 0.28, -0.3, 0.5, col, 4, -0.4); }
+    R.fx((t, B) => {
+      const f = Math.sin(t * 3.6);
+      if (B.wingL) { B.wingL.rotation.z = 0.15 + f * 0.6; B.wingL.rotation.x = 0.1 + Math.sin(t * 3.6 + 0.6) * 0.12; }
+      if (B.wingR) { B.wingR.rotation.z = -0.15 - f * 0.6; B.wingR.rotation.x = 0.1 + Math.sin(t * 3.6 + 0.6) * 0.12; }
+      if (B.tail) B.tail.rotation.y = Math.sin(t * 1.8) * 0.25;
+      if (B.tail2) { B.tail2.rotation.y = Math.sin(t * 1.8 - 0.8) * 0.4; B.tail2.rotation.x = Math.sin(t * 2.2) * 0.12; }
+      if (B.body) B.body.position.y = -f * 0.08;                                   // le corps monte et descend avec les battements
+      if (B.gshadow) { const k = 1 + f * 0.06; B.gshadow.scale.set(k, 1, k); }
+    });
+    return {
+      height: 2.6, radius: 0.85, scale: 1.4, baseY: FLY, float: true, walkSpeed: 7, anim: 'wraith',
+      animate: (B, root) => (clock, o) => {          // attaque : la tête plonge et la gueule s'ouvre
+        const a = (o && o.attack) || 0;
+        if (B.jaw) B.jaw.rotation.x = 0.1 + a * 0.6;
+        if (B.neck) B.neck.rotation.x = -a * 0.35 + Math.sin(clock * 1.3) * 0.05;
+        if (B.head) B.head.rotation.x = a * 0.25;
+      },
+    };
   });
 
   // --- générique (secours)
   const buildOmbre = minionBuilder('ombre', (R, c) => {
-    minionSkeleton(R); sLegs(R); sArms(R); sHead(R, { eye: c.eye });
-    R.add('head', 'solid', HEMI, SH.mid, [0, 0.08, -0.03], [0.45, 0.42, 0.45], [-0.3, 0, 0]);
+    minionSkeleton(R); sLegs(R); sArms(R); blackHead(R);
+    R.add('head', 'solid', HEMI, SH.mid, [0, 0.08, -0.03], [0.42, 0.42, 0.42], [-0.3, 0, 0]);
+    eyesPair(R, 'head', 0.04, 0.32, 0.12, c.eye);
     R.add('body', 'solid', cylT(0.85), SH.mid, [0, 0.27, 0], [0.3, 0.54, 0.27]);
-    wisps(R, 'body', -0.2, 7, 0.28, 0.6, SH.light);
-    rankDeco(R, c.ri); rarityDeco(R, c.rarity);
-    return { height: 1.8, scale: 1 };
+    wisps(R, 'body', -0.2, 7, 0.28, 0.6);
+    rankDeco(R, c.ri, { eye: c.eye }); rarityDeco(R, c.rarity);
+    return { height: 1.8, scale: 1, head: 0.85 };
   });
 
   // ==================================================================
@@ -963,7 +1149,7 @@ window.G = window.G || {};
   const HEROES = { Assassin: buildAssassin, Archer: buildArcher, Paladin: buildPaladin, Elementaliste: buildElementaliste, Necromancien: buildNecromancien };
   const MINIONS = {
     ombre_guerrier: buildGuerrier, ombre_archer: buildArcherO, ombre_mage: buildMageO, ombre_colosse: buildColosse,
-    soldat_ombre: buildGuerrier, ombre_chevalier: buildChevalier, ombre_bete: buildBete, ombre_faucheur: buildFaucheur, ombre_titan: buildTitan, ombre: buildOmbre,
+    soldat_ombre: buildSoldat, ombre_chevalier: buildChevalier, ombre_bete: buildBete, ombre_faucheur: buildFaucheur, ombre_titan: buildTitan, ombre_dragon: buildDragon, ombre: buildOmbre,
   };
   for (const id in HEROES) {
     const fn = HEROES[id];

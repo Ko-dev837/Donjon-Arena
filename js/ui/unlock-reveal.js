@@ -17,7 +17,7 @@ window.G = window.G || {};
     mythique: { n: 'Mythique', c: '#ff3d6e', c2: '#7a0a2a', lvl: 4 },
     secret: { n: 'Secret', c: '#00ffd0', c2: '#0a5a6a', lvl: 5 },
   };
-  const KIND = { skin: 'Nouveau skin', aura: 'Nouvelle aura', frame: 'Nouveau cadre', banner: 'Nouvelle bannière', title: 'Nouveau titre' };
+  const KIND = { skin: 'Nouveau skin', aura: 'Nouvelle aura', frame: 'Nouveau cadre', banner: 'Nouvelle bannière', title: 'Nouveau titre', shadow: 'Nouvelle ombre' };
   const queue = [];
   let open = null, stage = null;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (k) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[k]));
@@ -120,6 +120,7 @@ window.G = window.G || {};
     }
     if (it.kind === 'banner') { art.innerHTML = '<div class="ur-banner cos-banner--' + esc(it.id) + '"></div>'; return; }
     if (it.kind === 'title') { art.innerHTML = '<div class="ur-title"><small>🎖️</small>' + esc(it.name) + '</div>'; return; }
+    if (it.kind === 'shadow') { art.innerHTML = '<div class="ur-title" style="font-size:15px"><small style="font-size:min(22vmin,110px);line-height:1;filter:drop-shadow(0 0 18px var(--rc))">' + esc(it.icon || '👻') + '</small>' + esc(it.name) + '</div>'; return; }
     art.innerHTML = '<div class="ur-title"><small>🎨</small>' + esc(it.name) + '</div>';
   }
 
@@ -139,7 +140,7 @@ window.G = window.G || {};
     for (let i = 0; i < ns; i++) { const a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 38; sparks += '<i style="--dx:' + (Math.cos(a) * d).toFixed(1) + 'vmin;--dy:' + (Math.sin(a) * d).toFixed(1) + 'vmin;animation-delay:' + (0.5 + Math.random() * 0.25).toFixed(2) + 's"></i>'; }
     for (let i = 0; i < 16; i++) motes += '<i style="left:' + (Math.random() * 100).toFixed(1) + '%;animation-duration:' + (4 + Math.random() * 5).toFixed(1) + 's;animation-delay:' + (Math.random() * 5).toFixed(1) + 's"></i>';
     const sub = it.kind === 'skin' ? (((G.CLASSES && G.CLASSES[it.classe] && G.CLASSES[it.classe].name) || it.classe || '') + (it.desc ? ' · ' + it.desc : '')) : (it.desc || '');
-    const canEquip = it.kind !== 'title' || (prof() && prof().titles && prof().titles.indexOf(it.id) >= 0);
+    const canEquip = it.kind !== 'shadow' && (it.kind !== 'title' || (prof() && prof().titles && prof().titles.indexOf(it.id) >= 0));
     el.innerHTML = '<div class="ur-rays"></div><div class="ur-rays2"></div><div class="ur-motes ur-sparks">' + motes + '</div><div class="ur-beam"></div><div class="ur-flash"></div><div class="ur-sparks">' + sparks + '</div>'
       + (total > 1 ? '<div class="ur-count">' + next.shown + ' / ' + total + '</div>' : '')
       + '<div class="ur-top">' + esc(KIND[it.kind] || 'Nouveau cosmétique') + '</div>'

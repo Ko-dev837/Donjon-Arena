@@ -300,6 +300,10 @@ window.G = window.G || {};
       evo: ['Soldat d\'ombre', 'Soldat d\'ombre', 'Soldat d\'ombre', 'Soldat d\'ombre', 'Soldat d\'ombre', 'Soldat d\'ombre'], w: 0, temp: true },
     titan: { id: 'titan', name: 'Titan d\'ombre', icon: '👹', model: 'ombre_titan', role: 'Colosse — zone (légendaire)', dmgK: 1.0, pvK: 3.5, speed: 4.2, range: 2.6, atkCd: 1.5, melee: true, abCd: 8, abName: 'Piétinement', abDesc: 'Écrase une large zone : 200 % de dégâts.',
       evo: ['Colosse ancestral', 'Titan d\'ombre', 'Titan des limbes', 'Titan sans nom', 'Titan-roi', 'Titan primordial'], w: 0, rare: true },
+    // la plus puissante des ombres : se débloque en extrayant l'ombre d'un boss dragon ou wyverne
+    dragon: { id: 'dragon', name: 'Dragon d\'ombre', icon: '🐉', model: 'ombre_dragon', role: 'Volant — souffle d\'ombre (la plus puissante)', dmgK: 1.6, pvK: 4.6, speed: 6.8, range: 7.5, atkCd: 1.4, ranged: true, flying: true,
+      abCd: 8, abName: 'Souffle d\'ombre', abDesc: 'Crache un torrent de flammes d\'ombre en cône : gros dégâts, brûlure et ralentissement.',
+      evo: ['Dragonnet d\'ombre', 'Drake spectral', 'Wyverne des limbes', 'Dragon d\'ombre', 'Dragon-roi des ombres', 'Dragon du Néant'], w: 0, rare: true, legendary: true },
   };
 
   // ---- Solo Leveling : grades de l'armée des ombres et noms des ombres nommées (boss, certaines élites) ----
@@ -570,19 +574,99 @@ window.G = window.G || {};
     let slots = cap - S.live.filter(l => !l.temp && !l.fadeT).length, n = 0;
     const ar = profile.army;
     const list = ar.active.slice(0, cap);
-    for (let i = 0; i < list.length && slots > 0; i++) {
+    const lim = o.one ? 1 : Infinity;
+    for (let i = 0; i < list.length && slots > 0 && n < lim; i++) {
       const uid = list[i];
       if (liveByUid(uid)) continue;
+      if (o.only && o.only.indexOf(uid) < 0) continue;
       if (!o.force && S.fallen[uid] && S.clock < S.fallen[uid]) continue;
       const rec = ar.minions.find(m => m.uid === uid); if (!rec) continue;
-      const a = (i / Math.max(1, list.length)) * Math.PI * 2 + 0.6, r = 1.8 + (i % 2) * 0.7;
-      const p = V3(pl.pos.x + Math.cos(a) * r, 0, pl.pos.z + Math.sin(a) * r);
+      const fdir = pl.dir || V3(0, 0, 1), fa = Math.atan2(fdir.x || 0, fdir.z || 1);
+      const a = o.one ? fa + (rnd() - 0.5) * 0.8 : (i / Math.max(1, list.length)) * Math.PI * 2 + 0.6, r = o.one ? 2.2 : 1.8 + (i % 2) * 0.7;
+      const p = o.one ? V3(pl.pos.x + Math.sin(a) * r, 0, pl.pos.z + Math.cos(a) * r) : V3(pl.pos.x + Math.cos(a) * r, 0, pl.pos.z + Math.sin(a) * r);
       const lv = spawnServant(api, rec, p, {});
       if (lv) { slots--; n++; delete S.fallen[uid]; if (o.shield) lv.shield = o.shield * lv.st.pv; }
     }
     return n;
   }
 
+
+  // =================================================================
+  // Boutons d'invocation en donjon : « +1 » (une ombre à la fois) et « Tout » (toute l'armée active)
+  //  raccourcis clavier : C = une ombre, V = toutes
+  // =================================================================
+  function availableToSummon(profile, pl) {
+    const ar = profile.army, cap = capOf(profile, pl.stats);
+    const live = S.live.filter(l => !l.temp && !l.fadeT).length;
+    const waiting = ar.active.slice(0, cap).filter(u => !liveByUid(u));
+    const ready = waiting.filter(u => !(S.fallen[u] && S.clock < S.fallen[u]));
+    return { cap, live, waiting: waiting.length, ready: ready.length, rest: waiting.length ? Math.max(0, Math.min(...waiting.map(u => (S.fallen[u] || 0) - S.clock))) : 0 };
+  }
+  function summonOne(all) {
+    const api = SA(), profile = gameProfile(); if (!api || !api.inRun || !api.inRun() || !isNecro(profile)) return 0;
+    const pl = api.player(); if (!pl) return 0;
+    const av = availableToSummon(profile, pl);
+    if (!profile.army.active.length) { try { api.text(pl.pos, 'Aucune ombre active (onglet Armée)', '#9a8cc0', 1.2); } catch (e) { /* ignore */ } return 0; }
+    if (av.live >= av.cap) { try { api.text(pl.pos, 'Armée au complet', '#c8a8ff', 1); } catch (e) { /* ignore */ } return 0; }
+    if (!av.ready) { try { api.text(pl.pos, av.waiting ? 'Ombres au repos (' + Math.ceil(av.rest) + ' s)' : 'Toutes tes ombres sont là', '#9a8cc0', 1); } catch (e) { /* ignore */ } return 0; }
+    const n = summonActive(api, all ? {} : { one: true });
+    if (n) { try { api.sfx('spawn'); } catch (e) { /* ignore */ } }
+    ctlUpdate(api, profile, true);
+    return n;
+  }
+  let CTL = null;
+  function ctlEnsure() {
+    if (!hasDOM()) return null;
+    if (CTL && CTL.el.isConnected) return CTL;
+    const host = document.getElementById('hud-status'); if (!host) return null;
+    if (!document.getElementById('necro-ctl-css')) {
+      const st = document.createElement('style'); st.id = 'necro-ctl-css';
+      st.textContent = '#necro-ctl{display:none;align-items:center;gap:6px;pointer-events:auto}#necro-ctl.on{display:inline-flex}'
+        + '#necro-ctl button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:34px;min-width:34px;padding:0 10px;border:0;border-radius:17px;cursor:pointer;touch-action:none;'
+        + 'font:700 12px/1 var(--ds-font-display,sans-serif);letter-spacing:.04em;color:#efe6ff;background:linear-gradient(180deg,#4a2a9a,#24104e);box-shadow:inset 0 0 0 1px rgba(200,168,255,.6),0 0 12px rgba(139,107,255,.45)}'
+        + '#necro-ctl button:active{transform:scale(.94)}#necro-ctl button.off{opacity:.45;filter:saturate(.4)}'
+        + '#necro-ctl button i{font-style:normal;font-size:15px}#necro-ctl kbd{font:700 9px var(--ds-font-display,sans-serif);opacity:.6;margin-left:2px}'
+        + '#necro-ctl .nc-n{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#b44dff;color:#fff;font-size:10px;line-height:16px;text-align:center;box-shadow:0 0 0 2px #0b0816}'
+        + '@media (pointer:coarse){#necro-ctl button{height:40px;min-width:40px;padding:0 12px;font-size:13px}#necro-ctl kbd{display:none}}';
+      document.head.appendChild(st);
+    }
+    const el = document.createElement('div'); el.id = 'necro-ctl';
+    el.innerHTML = '<button type="button" data-n="1" title="Invoquer une ombre (C)"><i>👻</i>+1<kbd>C</kbd><span class="nc-n"></span></button>'
+      + '<button type="button" data-n="all" title="Invoquer toute l\'armée (V)"><i>🌑</i>Tout<kbd>V</kbd></button>';
+    host.appendChild(el);
+    el.querySelectorAll('button').forEach((b) => {
+      let down = false;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); down = true; });
+      b.addEventListener('pointerup', (e) => { e.stopPropagation(); if (!down) return; down = false; summonOne(b.dataset.n === 'all'); });
+      b.addEventListener('pointercancel', () => { down = false; });
+      b.addEventListener('click', (e) => e.stopPropagation());
+    });
+    CTL = { el, b1: el.querySelector('[data-n="1"]'), ba: el.querySelector('[data-n="all"]'), n: el.querySelector('.nc-n'), t: 0, sig: '' };
+    return CTL;
+  }
+  function ctlUpdate(api, profile, force) {
+    const c = ctlEnsure(); if (!c) return;
+    c.t -= 1; if (c.t > 0 && !force) return; c.t = 8;
+    const pl = api.player(); if (!pl) return;
+    const av = availableToSummon(profile, pl);
+    const show = profile.army.active.length > 0;
+    const can = av.live < av.cap && av.ready > 0;
+    const sig = show + '|' + can + '|' + av.ready;
+    if (sig === c.sig) return; c.sig = sig;
+    c.el.classList.toggle('on', show);
+    c.b1.classList.toggle('off', !can); c.ba.classList.toggle('off', !can);
+    c.n.textContent = av.ready > 0 ? String(Math.min(av.ready, av.cap - av.live)) : '';
+    c.n.style.display = av.ready > 0 && can ? '' : 'none';
+  }
+  function ctlHide() { if (CTL && CTL.el) CTL.el.classList.remove('on'); if (CTL) CTL.sig = ''; }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', (e) => {
+      if (e.repeat || !G.UI || !G.UI.current || G.UI.current() !== 'game') return;
+      const t = e.target && e.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA') return;
+      const k = (e.key || '').toLowerCase();
+      if (k === 'c') summonOne(false); else if (k === 'v') summonOne(true);
+    });
+  }
   // =================================================================
   // IA alliée
   // =================================================================
@@ -635,6 +719,11 @@ window.G = window.G || {};
     if (c.ranged) {
       const dx = e.pos.x - m.pos.x, dz = e.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1;
       try {
+        if (c.id === 'dragon') {
+          api.projectile({ pos: V3(m.pos.x + dx / d * 1.2, 1.4, m.pos.z + dz / d * 1.2), dir: V3(dx / d, 0, dz / d), speed: 14, model: 'fireball', damage: mdmg(lv, 1), element: 'ombre', pierce: 1, radius: 0.7, life: 1.1, owner: 'minion',
+            onHit: (en) => { try { for (const o of api.enemiesInRadius(en.pos, 1.8)) if (o !== en) hit(api, lv, o, mdmg(lv, 0.4), { kind: 'aoe' }); api.vfx('explosion', en.pos, { element: 'ombre', radius: 1.8 }); } catch (err) { /* ignore */ } } });
+          return;
+        }
         api.projectile({ pos: V3(m.pos.x, 1.0, m.pos.z), dir: V3(dx / d, 0, dz / d), speed: 15, model: c.id === 'archer' ? 'arrow' : 'orb', damage: mdmg(lv, 1), element: 'ombre', pierce: (c.id === 'archer' && ri >= 3) ? 1 : 0, radius: 0.45, life: 1.4, owner: 'minion', onHit: (en) => { if (en) en._lastMinion = lv.rec.uid; } });
       } catch (err) { /* ignore */ }
       return;
@@ -647,7 +736,7 @@ window.G = window.G || {};
 
   function ability(api, lv, e) {
     const c = lv.c, m = lv.m, ri = rankIdx(lv.rec.rank);
-    if (!c.abCd || (ri < 1 && c.id !== 'titan')) return false;
+    if (!c.abCd || (ri < 1 && c.id !== 'titan' && c.id !== 'dragon')) return false;
     lv.atkAnim = 1;
     const at = (x, z) => V3(x, 0, z);
     switch (c.id) {
@@ -679,6 +768,22 @@ window.G = window.G || {};
         m.pos.x = e.pos.x - dx / d * 1.6; m.pos.z = e.pos.z - dz / d * 1.6;
         hit(api, lv, e, mdmg(lv, 1.4), { knockback: 2.5 });
         try { api.status(e, { id: 'stun', duration: 0.5, power: 1 }); api.vfx('hitSpark', e.pos, { element: 'ombre' }); } catch (err) { /* ignore */ }
+        return true;
+      }
+      case 'dragon': {
+        // souffle d'ombre : cône de 7,5 m devant le dragon + gerbe de boules de feu
+        const dx = e.pos.x - m.pos.x, dz = e.pos.z - m.pos.z, base = Math.atan2(dx, dz);
+        for (const en of api.enemiesInRadius(m.pos, 7.8)) {
+          const ax = en.pos.x - m.pos.x, az = en.pos.z - m.pos.z, da = Math.abs(Math.atan2(Math.sin(Math.atan2(ax, az) - base), Math.cos(Math.atan2(ax, az) - base)));
+          if (da > 0.62) continue;
+          hit(api, lv, en, mdmg(lv, 2.6), { kind: 'aoe', knockback: 1.5 });
+          try { api.status(en, { id: 'burn', duration: 3, power: mdmg(lv, 0.25) }); api.status(en, { id: 'slow', duration: 2, power: 0.35 }); } catch (err) { /* ignore */ }
+        }
+        for (let k = -3; k <= 3; k++) {
+          const a = base + k * 0.16;
+          try { api.projectile({ pos: V3(m.pos.x + Math.sin(a) * 1.2, 1.3, m.pos.z + Math.cos(a) * 1.2), dir: V3(Math.sin(a), 0, Math.cos(a)), speed: 11 + Math.abs(k) * 0.6, model: 'fireball', damage: 0, element: 'ombre', pierce: 9, radius: 0.5, life: 0.65, owner: 'minion', visual: true }); } catch (err) { /* ignore */ }
+        }
+        try { api.vfx('explosion', V3(m.pos.x + Math.sin(base) * 4, 0, m.pos.z + Math.cos(base) * 4), { element: 'ombre', radius: 3.4 }); api.shake(0.3); api.sfx('fire'); } catch (err) { /* ignore */ }
         return true;
       }
       case 'titan': {
@@ -847,7 +952,10 @@ window.G = window.G || {};
     let cmd = 0; try { cmd = profile && G.Skills && G.Skills.levelOf ? G.Skills.levelOf(profile, 'necro_command') : 0; } catch (e) { cmd = 0; }   // Commandement : +3 %/niv relatifs (décrit, n'était pas appliqué)
     return clamp(base * specMods(profile).extract * (1 + 0.03 * cmd) + (fl('dague') >= 5 ? 0.05 : 0), 0, 0.9);
   }
+  const DRAGON_RX = /dragon|wyv|wyrm|drake|drac|ignarok|pyrrha|nidhogg/;
+  function isDragonFoe(c) { const d = c.def || {}, b = c.enemy || {}; return DRAGON_RX.test(((d.model || '') + ' ' + (d.id || '') + ' ' + (d.name || '') + ' ' + (b.id || '') + ' ' + (b.name || '')).toLowerCase()); }
   function categoryFromEnemy(c) {
+    if (c.boss && isDragonFoe(c)) return 'dragon';
     if (c.boss) return 'titan';
     if (c.elite && rnd() < 0.3) return 'faucheur';
     const d = c.def || {}, s = ((d.model || '') + ' ' + (d.ai || '') + ' ' + (d.id || '') + ' ' + (d.name || '')).toLowerCase();
@@ -879,12 +987,17 @@ window.G = window.G || {};
     const rarity = c.boss ? 'legendaire' : c.elite ? 'rare' : 'commun';
     const er = rankIdx((c.enemy && c.enemy.rank) || d.rankMin || (S.run && S.run.dungeon && S.run.dungeon.rank) || 'E');
     const rank = Math.min(er, playerRankIdx(profile));
-    const src = d.model || d.id || (c.enemy && c.enemy.id) || null;
+    const cat = categoryFromEnemy(c);
+    const src = cat === 'dragon' ? null : (d.model || d.id || (c.enemy && c.enemy.id) || null);
     const named = c.boss || (c.elite && rnd() < 0.5);
-    const rec = addServant(profile, { cat: categoryFromEnemy(c), rarity, rank: RANKS[rank], origin: d.name || (c.enemy && c.enemy.name) || '', src, srcKind: c.boss ? 'boss' : 'enemy', shadowName: named ? pickShadowName(profile) : null }, true);
+    const rec = addServant(profile, { cat, rarity, rank: RANKS[rank], origin: d.name || (c.enemy && c.enemy.name) || '', src, srcKind: c.boss ? 'boss' : 'enemy', shadowName: named ? pickShadowName(profile) : null }, true);
     if (!rec) return { ok: false };
     soulsAdd(1);   // v5 : chaque extraction réussie donne 1 Âme
     arise(api, c, rec, rarity);
+    if (cat === 'dragon') {
+      try { api.shake && api.shake(0.5); api.text(c.pos, '🐉 UN DRAGON REJOINT TON ARMÉE', '#70f0ff', 1.6); } catch (e) { /* ignore */ }
+      try { if (G.UnlockReveal) G.UnlockReveal.show({ kind: 'shadow', id: 'dragon:' + rec.uid, name: servantName(rec), desc: 'Dragon d\'ombre — la plus puissante de tes invocations. Il vole et crache un souffle d\'ombre.', rarity: 'mythique', icon: '🐉' }); } catch (e) { /* ignore */ }
+    }
     // l'ombre se relève tout de suite à l'endroit du cadavre si elle est active
     try {
       const pl = api.player();
@@ -1010,7 +1123,13 @@ window.G = window.G || {};
     const profile = gameProfile(); if (!isNecro(profile)) return;
     const dt = Math.min(0.1, (p && p.dt) || 0.016);
     S.clock += dt; S.run = (p && p.run) || (api.run && api.run()) || S.run;
-    if (!S.init) { S.init = true; ensureProfile(profile); const n = api.player() ? summonActive(api, { force: true }) : 0; if (!n) S.init = !!api.player() && S.live.length > 0 || false; }
+    if (!S.init && api.player()) {
+      S.init = true; ensureProfile(profile);
+      // les ombres présentes à la fin de la salle précédente reviennent ; sinon rien (on invoque avec les boutons), sauf option « auto »
+      if (profile.settings.necroAutoSummon) summonActive(api, { force: true });
+      else if (S.keep && S.keep.length) summonActive(api, { force: true, only: S.keep });
+    }
+    ctlUpdate(api, profile);
     if (S.sov.until && S.clock >= S.sov.until) endSovereign();
     if (S.markEnemy && (S.markEnemy.dead || S.clock >= S.markUntil)) S.markEnemy = null;
     tickCorpses(api, dt);
@@ -1227,15 +1346,16 @@ window.G = window.G || {};
     G.bus.on('enemyKilled', onKilled);
     G.bus.on('runStart', (p) => {
       registerSkills(); clearLive(); for (const c of S.corpses.slice()) removeCorpse(c);
-      S.fallen = {}; S.markEnemy = null; S.sov.until = 0; S.sov.hero = null; S.init = false; S.run = p && p.run || null; S.clock = 0;
+      S.fallen = {}; S.markEnemy = null; S.sov.until = 0; S.sov.hero = null; S.init = false; S.run = p && p.run || null; S.clock = 0; S.keep = [];
       const pr = gameProfile(); if (pr) ensureProfile(pr);
     });
     G.bus.on('roomStart', () => {
-      // changement de salle : les serviteurs sont ré-invoqués (relevés gratuitement, PV pleins)
+      // changement de salle : les ombres déjà invoquées reviennent (PV pleins), les autres attendent les boutons
+      S.keep = S.live.filter(l => !l.temp && !l.fadeT && l.m && !l.m.dead).map(l => l.rec.uid);
       clearLive(); for (const c of S.corpses.slice()) removeCorpse(c); S.fallen = {}; S.markEnemy = null; S.init = false;
     });
     G.bus.on('runEnd', () => {
-      endSovereign(); clearLive(); for (const c of S.corpses.slice()) removeCorpse(c); S.init = false; S.run = null;
+      endSovereign(); clearLive(); for (const c of S.corpses.slice()) removeCorpse(c); S.init = false; S.run = null; S.keep = []; ctlHide();
       const pr = gameProfile(); if (isNecro(pr)) persist(pr);
       setHud();
     });
@@ -1248,7 +1368,7 @@ window.G = window.G || {};
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   /** Icône SVG du système (G.Icons) ; '' si absente (on garde alors l'emoji de secours). */
   const ico = (name, size) => { try { const Ic = G.Icons; if (Ic && Ic.svg && (!Ic.has || Ic.has(name))) return Ic.svg(name, { size: size || 18 }) || ''; } catch (e) { /* ignore */ } return ''; };
-  const CAT_ICO = { guerrier: 'sword', archer: 'bow', mage: 'staff', colosse: 'shield', chevalier: 'shield', bete: 'dagger', faucheur: 'skull', soldat_ombre: 'sword' };
+  const CAT_ICO = { guerrier: 'sword', archer: 'bow', mage: 'staff', colosse: 'shield', chevalier: 'shield', bete: 'dagger', faucheur: 'skull', soldat_ombre: 'sword', titan: 'crown', dragon: 'flame' };
   const RAR_FULL = { commun: '#b8c0cc', rare: '#3fa9ff', epique: '#b44dff', legendaire: '#ffb020', mythique: '#ff3d6e' };
   function injectCSS() {
     if (cssDone || !hasDOM()) return; cssDone = true;
@@ -1375,10 +1495,12 @@ window.G = window.G || {};
       html += '<div class="necro-help"><b>Comment avoir plus de soldats ?</b><ul>' +
         '<li><b>Recruter :</b> en donjon, utilise <b>Lève-toi</b> (extraction d\'ombre)' + (key ? ' (touche <b>' + esc(key) + '</b>)' : '') + ' juste après avoir vaincu un ennemi : son ombre se relève et rejoint ton armée en gardant sa forme (3 essais par cadavre ; les boss deviennent des ombres nommées).</li>' +
         '<li><b>Plus de places actives</b> (' + ar.active.length + ' / ' + cap + ') : +1 au <b>niveau ' + nextLv + '</b> (puis tous les 10 niveaux), +1 en rang D, +2 en rang B, +3 en A, +4 en S, +1 avec la spécialisation <b>Maître de légion</b>, +1 avec <b>Commandement</b> niveau 5.</li>' +
+        '<li><b>En donjon :</b> tes ombres n\'arrivent plus toutes seules. Bouton <b>+1</b> (touche C) pour en invoquer une à la fois, <b>Tout</b> (touche V) pour toute l\'armée. Celles qui sont sur le terrain te suivent de salle en salle.</li>' +
+        '<li><b>🐉 Dragon d\'ombre</b>, la plus puissante des ombres : extrais l\'ombre d\'un <b>boss dragon ou wyverne</b> (Repaire du dragon, Canyon des wyvernes…). Il vole et crache un souffle d\'ombre.' + (ar.minions.some(m => m.cat === 'dragon') ? ' <b style="color:#70f0ff">✓ Obtenu</b>' : '') + '</li>' +
         '<li><b>Renforts temporaires :</b> <b>Armée des morts</b> (niveau 20) et l\'ultime <b>Souverain des Ombres</b> (niveau 5) font surgir des soldats en plus de ta limite.</li>' +
         '</ul></div>';
     }
-    html += '</div><label class="necro-opt"><span class="necro-sw"><input type="checkbox" data-act="auto"' + (profile.settings.necroAuto !== false ? ' checked' : '') + '><i></i></span>Extraction automatique (chance réduite)</label></div>';
+    html += '</div><label class="necro-opt"><span class="necro-sw"><input type="checkbox" data-act="auto"' + (profile.settings.necroAuto !== false ? ' checked' : '') + '><i></i></span>Extraction automatique (chance réduite)</label><label class="necro-opt"><span class="necro-sw"><input type="checkbox" data-act="autosum"' + (profile.settings.necroAutoSummon ? ' checked' : '') + '><i></i></span>Invoquer toute l\'armée en entrant en donjon</label></div>';
 
     if (!ar.minions.length) {
       html += '<div class="necro-empty"><span class="necro-ic">' + (ico('skull', 34) || '💀') + '</span>Aucun serviteur.<br>Extrayez l\'âme des ennemis vaincus en donjon.</div></div>';
@@ -1410,6 +1532,8 @@ window.G = window.G || {};
     function bind() {
       const auto = container.querySelector('[data-act="auto"]');
       if (auto) auto.onchange = () => { profile.settings.necroAuto = auto.checked; persist(profile); };
+      const autos = container.querySelector('[data-act="autosum"]');
+      if (autos) autos.onchange = () => { profile.settings.necroAutoSummon = autos.checked; persist(profile); };
       container.onclick = (ev) => {
         const el = ev.target.closest && ev.target.closest('[data-act]'); if (!el || el.tagName === 'INPUT' || !container.contains(el)) return;
         const act = el.dataset.act, uid = el.dataset.uid;
