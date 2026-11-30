@@ -734,45 +734,110 @@ window.G = window.G || {};
   // ------------------------------------------------------------------
   //  ROOM TYPE : choice
   // ------------------------------------------------------------------
+  // Deux portails à franchir à pied : chacun mène à un chemin différent (plus de fenêtre qui s'ouvre toute seule).
+  function gateMesh(col, danger) {
+    const g = new THREE.Group();
+    const stone = new THREE.MeshLambertMaterial({ color: 0x3a3a48 });
+    const trim = basicM(col, 1);
+    // piliers + linteau en arc
+    [-1.55, 1.55].forEach((x) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.3, 0.5), stone); p.position.set(x, 1.15, 0); g.add(p);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.18, 0.64), trim); cap.position.set(x, 2.32, 0); g.add(cap);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.2, 0.7), stone); base.position.set(x, 0.1, 0); g.add(base);
+    });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.2, 8, 28, Math.PI), trim); arch.position.y = 2.3; g.add(arch);
+    const archIn = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.32, 6, 28, Math.PI), new THREE.MeshLambertMaterial({ color: 0x2c2c38 })); archIn.position.set(0, 2.3, -0.05); g.add(archIn);
+    // voile du portail en forme d'arche (rectangle + demi-disque), qui ondule
+    const sh = new THREE.Shape();
+    sh.moveTo(-1.3, 0); sh.lineTo(1.3, 0); sh.lineTo(1.3, 2.3); sh.absarc(0, 2.3, 1.3, 0, Math.PI, false); sh.lineTo(-1.3, 0);
+    const veilMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const veil = new THREE.Mesh(new THREE.ShapeGeometry(sh, 16), veilMat); veil.position.z = 0.02; g.add(veil);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const core = new THREE.Mesh(new THREE.ShapeGeometry(sh, 16), coreMat); core.scale.set(0.55, 0.75, 1); core.position.set(0, 0.3, 0.03); g.add(core);
+    // flaque lumineuse au sol + braises qui montent dans l'arche
+    const poolMat = basicM(col, 0.3); poolMat.blending = THREE.AdditiveBlending;
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.9, 28), poolMat); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.04, 0.6); g.add(pool);
+    const motes = [];
+    for (let k = 0; k < 12; k++) {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), basicM(k % 3 ? col : 0xffffff, 0.9));
+      m.userData.o = { x: (Math.random() - 0.5) * 2.2, ph: Math.random(), sp: 0.35 + Math.random() * 0.4 };
+      g.add(m); motes.push(m);
+    }
+    // crânes de danger au-dessus de l'arche du chemin risqué
+    for (let k = 0; k < danger; k++) {
+      const sk = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), basicM(danger > 1 ? 0xffd0c0 : 0xe0ffe8, 1));
+      sk.position.set((k - (danger - 1) / 2) * 0.42, 4.05, 0); g.add(sk);
+    }
+    g.userData.gate = { veilMat, coreMat, poolMat, motes, veil, near: 0 };
+    return g;
+  }
   G.RoomTypes.register('choice', {
     start(ctx) {
       const S = begin(ctx), d = S.data;
-      S.chosen = null;
+      S.chosen = null; S.gates = [];
       const opts = d.options || [];
-      if (hasTHREE()) {
-        opts.forEach((o, i) => {
-          const x = (i === 0 ? -1 : 1) * 6.5, z = -6;
-          const col = o.danger > 1 ? 0xff5a3a : 0x5aff9a;
-          const g = new THREE.Group();
-          const arch = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.22, 8, 24, Math.PI), basicM(col, 0.9)); arch.position.y = 0.1; g.add(arch);
-          const glow = new THREE.Mesh(new THREE.CircleGeometry(1.4, 24, 0, Math.PI), basicM(col, 0.25)); glow.position.y = 0.1; g.add(glow);
-          place(S, g, x, z, o.label, o.danger > 1 ? '#ff9a7a' : '#9affc0', 3.4);
-          addAnim(S, (t) => { glow.material.opacity = 0.2 + 0.12 * Math.sin(t * 3 + i); });
-        });
+      opts.forEach((o, i) => {
+        const x = (i === 0 ? -1 : 1) * 6.5, z = -6;
+        const risky = o.danger > 1, col = risky ? 0xff5a3a : 0x5aff9a;
+        let g = null;
+        if (hasTHREE()) {
+          g = gateMesh(col, risky ? 2 : 1);
+          place(S, g, x, z, (o.icon || '') + ' ' + o.label, risky ? '#ff9a7a' : '#9affc0', 4.6);
+          const G2 = g.userData.gate;
+          // animé au rendu (continue après le choix, quand la salle ne reçoit plus de mises à jour)
+          let last = performance.now() / 1000, t = 0;
+          G2.veil.onBeforeRender = () => {
+            const now = performance.now() / 1000, dt = Math.min(0.05, now - last); last = now; t += dt;
+            if (G2.dissolve) { g.scale.multiplyScalar(Math.max(0.9, 1 - dt * 3)); if (g.scale.x < 0.05) g.visible = false; }
+            const p = pl(), near = p ? Math.max(0, 1 - dist2(p, x, z) / 5) : 0;
+            G2.near += (near - G2.near) * Math.min(1, (dt || 0.016) * 6);
+            G2.veilMat.opacity = 0.32 + 0.12 * Math.sin(t * 2.4 + i) + G2.near * 0.3;
+            G2.coreMat.opacity = 0.12 + 0.1 * Math.sin(t * 3.1 + i * 2) + G2.near * 0.25;
+            G2.poolMat.opacity = 0.22 + 0.1 * Math.sin(t * 3 + i) + G2.near * 0.25;
+            G2.veil.scale.set(1 + Math.sin(t * 1.7 + i) * 0.015, 1 + Math.sin(t * 2.1 + i) * 0.02, 1);
+            G2.motes.forEach((m) => { const o2 = m.userData.o, k = (t * o2.sp + o2.ph) % 1; m.position.set(o2.x * (1 - k * 0.35), 0.2 + k * 3.4, 0.1); m.scale.setScalar(1 - k * 0.7); m.rotation.y = t * 3; });
+          };
+        }
+        S.gates.push({ o, i, x, z, g });
+        addUsable(S, { x, z: z + 0.4, r: 1.5, onUse: () => { if (S.chosen || S.t < 1.0) return; if (isGuest()) { U().toast('Le chef du groupe choisit le chemin'); return; } choose(S, i); } });
+      });
+      if (isGuest()) setObj(S, 'Le chef du groupe choisit le chemin');
+      else {
+        setObj(S, 'Entrez dans un des deux portails');
+        const desc = opts.map((o, i) => '<b style="color:' + (o.danger > 1 ? '#ff9a7a' : '#9affc0') + '">' + (i === 0 ? '◀ ' : '') + (o.icon || '') + ' ' + o.label + (i === 1 ? ' ▶' : '') + '</b> : ' + (o.desc || '')).join('<br>');
+        U().banner('<b>Deux chemins s\'offrent à vous</b><br><small>' + desc + '</small>', 4.2);
       }
-      setObj(S, 'Choisissez votre chemin');
-      after(S, 0.9, () => pick(S, d));
     },
     update(dt) { if (cur) runUpdate(cur, dt); },
     isCleared() { return !!(cur && cur.done); },
     end() { endCurrent(); },
   });
-  function pick(S, d) {
-    if (isGuest()) { setObj(S, 'Le chef du groupe choisit le chemin'); return; }      // coop : l'hôte choisit, la salle suivante arrive par le réseau
-    const opts = d.options || [];
-    if (!opts.length) { S.done = true; return; }
-    const uiOpts = opts.map((o, i) => ({ label: o.label, desc: o.desc, value: i, icon: o.icon }));
-    ask(S, d.prompt || 'Deux chemins s\'offrent à vous', uiOpts, 'Chaque chemin mène à des salles différentes avant de se rejoindre.').then((v) => {
-      if (v === undefined || v === null) v = 1 % opts.length;      // fenêtre fermée : chemin « sûr »
-      const o = opts[v] || opts[0];
-      S.chosen = o;
-      if (S.run) S.run.choicePath = o.id;
-      P().insertAfter(S.run, S.def, o.rooms || []);
-      U().banner('<b>' + (EMO_ICO[o.icon] ? bi(EMO_ICO[o.icon], o.icon) : o.icon) + ' ' + o.label + '</b><br><small>' + o.desc + '</small>', 2.2);
-      U().sfx('door');
-      S.done = true;
-      setObj(S, 'Franchissez la porte du nord');
+  function choose(S, v) {
+    const opts = (S.data && S.data.options) || [];
+    if (!opts.length || S.chosen) { S.done = true; return; }
+    const o = opts[v] || opts[0];
+    S.chosen = o;
+    if (S.run) S.run.choicePath = o.id;
+    P().insertAfter(S.run, S.def, o.rooms || []);
+    U().banner('<b>' + (EMO_ICO[o.icon] ? bi(EMO_ICO[o.icon], o.icon) : o.icon) + ' ' + o.label + '</b><br><small>' + o.desc + '</small>', 2.2);
+    U().sfx('door');
+    // le portail choisi s'embrase, l'autre se dissipe ; puis on franchit la porte du nord
+    S.gates.forEach((gt) => {
+      if (!gt.g) return;
+      const G2 = gt.g.userData.gate;
+      if (gt.i === v) { fxBurst(pos3(gt.x, 1.4, gt.z), gt.o.danger > 1 ? 0xff5a3a : 0x5aff9a, 40); G2.veilMat.color.setHex(0xffffff); }
+      else G2.dissolve = true;
     });
+    if (G.core && G.core.shake) G.core.shake(0.2);
+    S.done = true;
+    setObj(S, 'Franchissez la porte du nord');
+    const run0 = S.run;
+    setTimeout(() => {      // (la salle « nettoyée » ne fait plus tourner ses minuteries)
+      const run = G.game && G.game.run; if (!run || run !== run0 || run.transition) return;
+      const p = run.player; if (!p || p.dead) return;
+      const dob = run.room && run.room.door && run.room.door.obstacle;
+      p.pos.x = dob ? dob.x : 0; p.pos.z = -14.8;      // HALF = 14 : la transition normale vers la salle suivante prend le relais
+    }, 900);
   }
 
   // ------------------------------------------------------------------
