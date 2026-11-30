@@ -472,6 +472,8 @@ window.G = window.G || {};
       mWisp: new T.MeshBasicMaterial({ color: 0x1a0d2e, transparent: true, opacity: 0.55, depthWrite: false }),
       mEye: new T.MeshBasicMaterial({ color: 0xc8a8ff }),
     };
+    // ressources partagées entre salles : ne jamais les libérer au nettoyage d'une salle
+    if (S.shFx && !S.shFx._sh) { S.shFx._sh = true; for (const k in S.shFx) { const o = S.shFx[k]; if (o && typeof o === 'object' && o.userData) o.userData.shared = true; } }
     return S.shFx;
   }
   function shadowify(root, opts) {
