@@ -1366,14 +1366,17 @@ window.G = window.G || {};
         }
       }
     } else if (r.roomState === 'chest') {
-      if (r.chestState === 'waiting' && r.chest && !p.dead) {
-        const d = Math.hypot(p.pos.x - r.chest.position.x, p.pos.z - r.chest.position.z);
-        if (d < 2.0) openChestGame();
+      if (r.chestState === 'waiting' && r.chest) {
+        // hôte : le coffre s'ouvre aussi quand un ALLIÉ s'en approche (sans attendre son message réseau)
+        const cx = r.chest.position.x, cz = r.chest.position.z;
+        const near = q => !!q && !q.dead && !!q.pos && Math.hypot(q.pos.x - cx, q.pos.z - cz) < 2.0;
+        if (near(p) || (net.role === 'host' && (net.remotes() || []).some(near))) openChestGame();
       } else if (r.chestState === 'done') {
         roomCleared();
       }
     } else if (r.roomState === 'cleared') {
-      if (!r.transition && p.pos.z < -HALF && !p.dead) {
+      const allyOut = net.role === 'host' && (net.remotes() || []).some(q => q && !q.dead && q.pos && q.pos.z < -HALF);
+      if (!r.transition && ((p.pos.z < -HALF && !p.dead) || allyOut)) {
         r.transition = true;
         sfx('door');
         fadeTo(() => {
@@ -3975,7 +3978,7 @@ window.G = window.G || {};
     if (!necro) { base.dmg *= num(ps.minionDmg, 1); base.pv *= num(ps.minionPv, 1); }
     const m = {
       uid: ++minionUid, defId, mesh, pos: mesh.position, pv: base.pv, pvMax: base.pv, stats: base,
-      level: num(o.level, 1), rank: o.rank || 'E', dead: false, necro, ai: necro ? 'necro' : (o.ai || 'follow'),
+      level: num(o.level, 1), rank: o.rank || 'E', rarity: o.rarity || '', dead: false, necro, ai: necro ? 'necro' : (o.ai || 'follow'),
       expire: num(o.duration, 99999) < 9e4 ? r.time + num(o.duration, 10) : Infinity, atkT: 0.5, spawnT: necro ? 0 : 0.5,
       owner: 'player', r: 0.5, animOff: Math.random() * 10, attack: 0,
     };
@@ -4643,6 +4646,31 @@ window.G = window.G || {};
         } catch (e) { if (!warned.fxr) { warned.fxr = 1; console.warn('[game] fxReplay', e); } }
       }
       return n;
+    },
+    /** Serviteurs du joueur local (invocations, armée du Nécromancien) → copie VISUELLE chez les alliés.
+     *  mn = positions « uid,x,z,ry,échelle,attaque,y;… » ; mk = apparences « uid~modèle~rang~rareté~source~genre~necro;… » */
+    minionState() {
+      const r = run;
+      if (!r || !Array.isArray(r.minions)) return { mn: '', mk: '' };
+      const mn = [], mk = [];
+      for (let i = 0; i < r.minions.length && mn.length < 40; i++) {
+        const m = r.minions[i], me = m && m.mesh;
+        if (!m || m.dead || !me || !me.parent || !m.defId) continue;
+        const f1 = v => (Math.round(num(v, 0) * 10) / 10).toString(), f2 = v => (Math.round(num(v, 0) * 100) / 100).toString();
+        mn.push([m.uid, f1(me.position.x), f1(me.position.z), f2(me.rotation.y), f2(me.scale.x), f1(m.necro ? m.netAtk : m.attack), f1(me.position.y)].join(','));
+        const clean = s => String(s == null ? '' : s).replace(/[~;,|]/g, '').slice(0, 40);
+        mk.push([m.uid, clean(m.defId), clean(m.rank || 'E'), clean(m.rarity), clean(m.src), clean(m.srcKind), m.necro ? 1 : 0].join('~'));
+      }
+      return { mn: mn.join(';'), mk: mk.join(';') };
+    },
+    /** Fabrique le modèle 3D d'un serviteur d'allié (visuel seul) à partir de son apparence */
+    minionVisual(look) {
+      const a = String(look || '').split('~');
+      const defId = a[0] || 'soldat_ombre', rank = a[1] || 'E', rarity = a[2] || undefined, src = a[3] || null, srcKind = a[4] || null, necro = a[5] === '1';
+      let mesh = null;
+      if (necro && G.Necro && typeof G.Necro.visual === 'function') { try { mesh = G.Necro.visual({ model: defId, rank, rarity, src, srcKind }); } catch (e) { mesh = null; } }
+      if (!mesh) mesh = safe(G.GFX, 'makeMinion', [defId, { rank, rarity }]) || fallbackObj(0x7a3cff, 0.4);
+      return mesh;
     },
     finish(victory) { const r = run; if (!r || r.finished) return; if (G.core) G.core.paused = false; finishRun(!!victory, victory ? 'victoire' : 'groupe'); },
     wipe() { failRun('net', 'Le groupe est anéanti…'); },

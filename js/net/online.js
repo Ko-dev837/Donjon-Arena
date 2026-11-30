@@ -1031,12 +1031,18 @@ window.G = window.G || {};
     const id = O.lobby.id;
     const S = O.session = {
       id, role, host: launch.host, n: launch.n, others: new Map(), off: [], timers: [], wipeT: 0, cs: 0, lastSlot: null, revive: {}, ended: false,
+      dmgTot: {}, dmgAt: {}, mkSig: '', mkT: 0, noExt: false,
       t0: perfNow(), mySlot: num(O.lobby.members[O.user.uid] && O.lobby.members[O.user.uid].slot, 0), count: Object.keys(O.lobby.members).length, hostSeenT: perfNow(),
     };
     Object.keys(O.lobby.members).forEach(uid => { if (uid !== O.user.uid) addOther(uid, O.lobby.members[uid]); });
     G.game.net.setRole(role, {
       hurtRemote(proxy, dmg, o) { pushEv({ k: 'hurt', to: proxy.uid, d: Math.round(dmg), el: o && o.element || null, sl: num(o && o.slow, 0) }); return true; },
-      guestDamage(e, dealt, el, crit) { pushEv({ k: 'dmg', id: e.netId, d: Math.round(dealt), el: el || 'physique', c: crit ? 1 : 0 }); },
+      guestDamage(e, dealt, el, crit) {      // invité : TOTAL cumulé par ennemi (un message perdu est rattrapé par le suivant ou par l'état)
+        const id = e && e.netId; if (!id) return;
+        const tot = (S.dmgTot[id] = (S.dmgTot[id] || 0) + Math.max(0, Math.round(num(dealt, 0))));
+        S.dmgAt[id] = perfNow();
+        pushEv({ k: 'dmt', id: String(id).slice(0, 16), d: Math.min(1e7, tot), el: el || 'physique', c: crit ? 1 : 0 });
+      },
       door() { pushEv({ k: 'door' }); },
       down() { pushEv({ k: 'down' }); pushAct('defeat'); },
       cast(slot, rec, dir) {      // sort / attaque du joueur local : même animation + mêmes effets (visuels) chez les alliés
@@ -1093,12 +1099,14 @@ window.G = window.G || {};
   }
   function pushEv(o) {
     const S = O.session; if (!S || !O.db) return;
-    o.f = O.user.uid; o.at = Date.now();
+    o.f = O.user.uid; o.at = netNow();      // heure du SERVEUR : une horloge d'appareil décalée ne fait plus rejeter les messages
     O.db.push(L(S.id) + '/ev', o).catch(e => console.warn('[Online] événement refusé', e && e.code));
   }
+  /** Heure commune à tous les joueurs (horloge locale corrigée par le décalage du serveur Firebase) */
+  function netNow() { try { const t = O.db && typeof O.db.now === 'function' ? Number(O.db.now()) : NaN; return Number.isFinite(t) ? Math.round(t) : Date.now(); } catch (_) { return Date.now(); } }
   function pruneEvents() {
     const S = O.session; if (!S || O.db.kind !== 'firebase' || !fb) return;
-    const cut = Date.now() - 15000;
+    const cut = netNow() - 30000;
     fb.rtdb.ref(L(S.id) + '/ev').orderByChild('at').endAt(cut).limitToFirst(200).once('value').then(s => { const u = {}; s.forEach(c => { u[c.key] = null; }); if (Object.keys(u).length) return fb.rtdb.ref(L(S.id) + '/ev').update(u); }).catch(() => {});
   }
   const ACT_TTL = 1500, ACT_KINDS = { attack: 1, cast: 1, ultimate: 1, dash: 1, hit: 1, defeat: 1, revive: 1, victory: 1, fx: 1 };
@@ -1152,7 +1160,24 @@ window.G = window.G || {};
     const now = perfNow();
     S.acts = (S.acts || []).filter(a => now - a.t < ACT_TTL);
     if (S.acts.length) st.fx = S.acts.map(a => JSON.stringify({ q: a.q, k: a.k, ag: Math.round(now - a.t), s: a.s, kd: a.kd, x: a.x, z: a.z, d: a.d, f: a.f }).slice(0, 900));
-    O.db.set(L(S.id) + '/st/' + O.user.uid, st).catch(() => {});
+    let ext = false;
+    if (!S.noExt) {
+      // serviteurs (positions à chaque envoi, apparences quand elles changent et environ une fois par seconde)
+      const ms = G.game.net.minionState ? G.game.net.minionState() : null;
+      if (ms && ms.mn) {
+        st.mn = ms.mn.slice(0, 1500); ext = true;
+        if (ms.mk !== S.mkSig || now - S.mkT > 1000) { st.mk = ms.mk.slice(0, 3000); S.mkSig = ms.mk; S.mkT = now; }
+      } else if (S.mkSig) { S.mkSig = ''; }
+      if (S.role === 'guest') { const dm = damageTotals(S); if (dm) { st.dm = dm; ext = true; } }
+    }
+    O.db.set(L(S.id) + '/st/' + O.user.uid, st).catch(e => {
+      // anciennes règles Firebase (sans mn / mk / dm) : on continue sans ces champs et on prévient une fois
+      if (ext && !S.noExt && /permission/i.test(String((e && (e.code || e.message)) || ''))) {
+        S.noExt = true;
+        console.warn('[Online] règles Firebase à republier (database.rules.json) : invocations des alliés désactivées');
+        if (O.session === S) sendState();
+      }
+    });
   }
   function addOther(uid, m) {
     const S = O.session;
@@ -1174,6 +1199,7 @@ window.G = window.G || {};
     if (G.OnlineUI && G.OnlineUI.attachName) o.label = G.OnlineUI.attachName(o);
   }
   function dropAvatar(o) {
+    dropMinions(o);
     if (o.avatar && o.avatar.parent) o.avatar.parent.remove(o.avatar);
     if (o.label) { try { o.label.remove(); } catch (_) { /* rien */ } }
     o.avatar = null; o.proxy = null; o.label = null;
@@ -1196,6 +1222,12 @@ window.G = window.G || {};
         const ry = num(st.ry, 0); o.proxy.face.x = Math.sin(ry); o.proxy.face.z = Math.cos(ry);
         if (o.proxy.dir && o.proxy.dir.set) o.proxy.dir.set(o.proxy.face.x, 0, o.proxy.face.z);
         if (!prev) { o.avatar.position.x = num(st.x, 0); o.avatar.position.z = num(st.z, 0); }
+      }
+      // serviteurs de cet allié + (hôte) dégâts cumulés de cet invité
+      if (typeof st.mk === 'string') parseMinionLooks(o, st.mk);
+      parseMinionPos(o, st.mn);
+      if (S.role === 'host' && typeof st.dm === 'string' && st.dm) {
+        st.dm.split(';').forEach(s => { const i = s.lastIndexOf(':'); if (i > 0) applyDamageTotal(uid, s.slice(0, i), num(+s.slice(i + 1), 0), 'physique', false); });
       }
       if (Array.isArray(st.fx)) playActs(o, st.fx);
       else if (st.fx && typeof st.fx === 'object') playActs(o, Object.keys(st.fx).map(k2 => st.fx[k2]));      // Firebase : tableau rendu en objet
@@ -1228,10 +1260,11 @@ window.G = window.G || {};
   function onEvent(ev) {
     const S = O.session;
     if (!S || !ev || typeof ev !== 'object' || ev.f === O.user.uid) return;
-    if (num(ev.at, 0) && Date.now() - ev.at > 20000) return;      // trop ancien
+    if (num(ev.at, 0) && netNow() - ev.at > 60000) return;      // trop ancien (heure serveur : insensible au décalage des horloges)
     const fromHost = ev.f === S.host;
     switch (ev.k) {
-      case 'dmg': if (S.role === 'host') G.game.net.applyRemoteDamage(String(ev.id), num(ev.d, 0), ev.el, !!ev.c); break;
+      case 'dmg': if (S.role === 'host') G.game.net.applyRemoteDamage(String(ev.id), num(ev.d, 0), ev.el, !!ev.c); break;      // ancien format (delta)
+      case 'dmt': if (S.role === 'host') applyDamageTotal(ev.f, String(ev.id), num(ev.d, 0), ev.el, !!ev.c); break;
       case 'hurt': if (fromHost && ev.to === O.user.uid) G.game.net.hurtLocal(num(ev.d, 0), { element: ev.el || 'physique', slow: num(ev.sl, 0), source: 'net' }); break;
       case 'door': if (S.role === 'host') G.game.net.door(); break;
       case 'use': if (S.role === 'host' && typeof ev.key === 'string') G.game.net.objRequest(ev.key); break;
@@ -1247,6 +1280,79 @@ window.G = window.G || {};
       case 'leave': { const o = S.others.get(ev.f); if (o) lost(o); break; }
       default: break;
     }
+  }
+  /** Hôte : applique la part NOUVELLE d'un total de dégâts envoyé par un invité (message ou état : jamais compté deux fois) */
+  function applyDamageTotal(uid, id, tot, el, crit) {
+    const S = O.session; if (!S || S.role !== 'host' || !uid || !id) return;
+    let o = S.others.get(uid);
+    if (!o) o = addOther(uid, (O.lobby && O.lobby.members && O.lobby.members[uid]) || {});
+    o.dmgDone = o.dmgDone || {};
+    const prev = num(o.dmgDone[id], 0);
+    tot = Math.round(num(tot, 0));
+    if (tot <= prev) return;
+    o.dmgDone[id] = tot;
+    G.game.net.applyRemoteDamage(id, tot - prev, el || 'physique', crit);
+  }
+  /** Invité : totaux récents « id:total;… » joints à l'état (secours si un message de dégâts s'est perdu) */
+  function damageTotals(S) {
+    const now = perfNow(), out = [];
+    Object.keys(S.dmgTot).forEach(id => {
+      if (now - num(S.dmgAt[id], 0) > 30000) { delete S.dmgTot[id]; delete S.dmgAt[id]; return; }
+      out.push(id + ':' + Math.min(1e7, S.dmgTot[id]));
+    });
+    let s = out.join(';');
+    while (s.length > 1400 && out.length) { out.shift(); s = out.join(';'); }
+    return s;
+  }
+  // --- serviteurs des alliés (visuel seul) ---
+  function parseMinionLooks(o, mk) {
+    if (typeof mk !== 'string') return;
+    o.mlook = o.mlook || new Map();
+    mk.split(';').forEach(s => { const i = s.indexOf('~'); if (i > 0) o.mlook.set(s.slice(0, i), s.slice(i + 1)); });
+  }
+  function parseMinionPos(o, mn) {
+    const out = new Map();
+    if (typeof mn === 'string' && mn) mn.split(';').forEach(s => {
+      const a = s.split(','); if (a.length < 5) return;
+      out.set(a[0], { x: num(+a[1], 0), z: num(+a[2], 0), ry: num(+a[3], 0), sc: num(+a[4], 1), at: num(+a[5], 0), y: num(+a[6], 0) });
+    });
+    o.mpos = out;
+  }
+  function dropMinions(o) {
+    if (!o.minis) return;
+    o.minis.forEach(v => { if (v.mesh && v.mesh.parent) v.mesh.parent.remove(v.mesh); });
+    o.minis.clear();
+  }
+  function updateMinions(o, here, dt, time) {
+    o.minis = o.minis || new Map();
+    const want = here && o.mpos ? o.mpos : new Map();
+    o.minis.forEach((v, uid) => { if (!want.has(uid)) { if (v.mesh && v.mesh.parent) v.mesh.parent.remove(v.mesh); o.minis.delete(uid); } });
+    if (!want.size || !G.core || !G.core.scene) return;
+    const k = 1 - Math.exp(-dt * 12);
+    want.forEach((t, uid) => {
+      let v = o.minis.get(uid);
+      if (!v) {
+        const look = o.mlook && o.mlook.get(uid);
+        if (!look) return;      // apparence pas encore reçue (envoyée environ une fois par seconde)
+        let mesh = null;
+        try { mesh = G.game.net.minionVisual(look); } catch (e) { mesh = null; }
+        if (!mesh) return;
+        mesh.position.set(t.x, t.y, t.z); mesh.rotation.y = t.ry;
+        mesh.userData = mesh.userData || {}; mesh.userData.netMinion = o.uid;
+        G.core.scene.add(mesh);
+        v = { mesh, necro: /~1$/.test(look), animOff: Math.random() * 10 };
+        o.minis.set(uid, v);
+      }
+      const m = v.mesh, ox = m.position.x, oz = m.position.z;
+      m.position.x += (t.x - ox) * k; m.position.z += (t.z - oz) * k; m.position.y += (t.y - m.position.y) * k;
+      let d = t.ry - m.rotation.y; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+      m.rotation.y += d * k;
+      m.scale.setScalar(Math.max(0.01, m.scale.x + (t.sc - m.scale.x) * k));
+      const moving = Math.hypot(m.position.x - ox, m.position.z - oz) / Math.max(dt, 1e-3) > 0.3;
+      const ud = m.userData || {}, opts = { moving, windup: 0, attack: Math.max(0, t.at) };
+      try { if (typeof ud.animate === 'function') ud.animate(time + v.animOff, opts); else if (G.GFX && G.GFX.animateCharacter) G.GFX.animateCharacter(m, time + v.animOff, opts); } catch (_) { /* rien */ }
+      if (v.necro && G.Necro && G.Necro.animVisual) G.Necro.animVisual(m, dt);
+    });
   }
   function endSession(why) {
     const S = O.session; if (!S) return;
@@ -1285,6 +1391,7 @@ window.G = window.G || {};
       const st = o.st, a = o.avatar;
       const here = st.ri === ri;
       a.visible = here;
+      try { updateMinions(o, here, dt, time); } catch (e) { if (!o.minErr) { o.minErr = 1; console.warn('[Online] serviteurs', e); } }
       if (!here) return;
       const ox = a.position.x, oz = a.position.z;
       a.position.x += (num(st.x, ox) - ox) * k; a.position.z += (num(st.z, oz) - oz) * k;

@@ -549,6 +549,7 @@ window.G = window.G || {};
     } catch (e) { m = null; }
     if (!m) return null;
     m.necro = true; m.necroAI = true; m.necroUid = rec.uid; m.cat = rec.cat; m.rank = rec.rank; m.level = rec.level; m.name = servantName(rec);
+    m.defId = c.model; m.rarity = rec.rarity || ''; m.src = rec.src || ''; m.srcKind = rec.srcKind || '';      // apparence envoyée aux alliés (coop)
     m.pvMax = st.pv; m.pv = st.pv; m.dead = false;
     m.stats = Object.assign(m.stats || {}, { dmg: st.dmg, speed: st.speed, range: st.range, atkCd: st.atkCd });
     if (!m.pos && m.mesh) m.pos = m.mesh.position;
@@ -801,6 +802,7 @@ window.G = window.G || {};
     const m = lv.m; if (!m.mesh) return;
     if (lv.faceX !== undefined && (lv.faceX || lv.faceZ)) m.mesh.rotation.y = Math.atan2(lv.faceX, lv.faceZ);
     lv.atkAnim = Math.max(0, lv.atkAnim - dt * 4);
+    m.netAtk = lv.atkAnim;      // coop : geste d'attaque rejoué chez les alliés
     try {
       const ud = m.mesh.userData || {};
       if (typeof ud.animate === 'function') ud.animate(S.clock, { moving, windup: 0, attack: lv.atkAnim });
@@ -1570,6 +1572,16 @@ window.G = window.G || {};
     summonActive: (api) => summonActive(api || SA(), {}),
     liveCount: () => S.live.length, corpses: () => S.corpses.length,
     renderPanel, registerSkills, sovereignActive: () => !!(S.sov.until && S.clock < S.sov.until),
+    /** Coop : modèle d'une ombre d'allié (même apparence que chez lui) — visuel seul */
+    visual(look) {
+      look = look || {};
+      const rec = { rank: look.rank || 'E', rarity: look.rarity || 'commun', src: look.src || null, srcKind: look.srcKind || null };
+      let mesh = rec.src ? shadowMeshFor(rec) : null;
+      if (!mesh && G.GFX && G.GFX.makeMinion) { mesh = G.GFX.makeMinion(look.model || TEMP_MINION, { rank: rec.rank, rarity: rec.rarity }); if (mesh) shadowify(mesh, { eyes: false }); }
+      return mesh || null;
+    },
+    /** Coop : anime la fumée / l'anneau d'une ombre d'allié */
+    animVisual(mesh, dt) { try { animShadow(mesh, dt); } catch (e) { /* ignore */ } },
     __state: S,
     __test: { simulate(n) { let w = 0; n = n | 0; for (let i = 0; i < n; i++) if (draw().won) w++; return w; } },
   };

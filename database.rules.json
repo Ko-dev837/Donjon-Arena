@@ -95,6 +95,9 @@
             "cs": { ".validate": "newData.isNumber()" },
             "sl": { ".validate": "newData.isString() && newData.val().length <= 24" },
             "fx": { "$i": { ".validate": "newData.isString() && newData.val().length <= 900" } },
+            "mn": { ".validate": "newData.isString() && newData.val().length <= 1500" },
+            "mk": { ".validate": "newData.isString() && newData.val().length <= 3000" },
+            "dm": { ".validate": "newData.isString() && newData.val().length <= 1500" },
             "t": { ".validate": "newData.isNumber()" },
             "$other": { ".validate": false }
           }
