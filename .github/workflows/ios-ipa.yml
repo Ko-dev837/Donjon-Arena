@@ -18,11 +18,10 @@ concurrency:
 
 jobs:
   ipa:
-    # plusieurs types de Mac : le premier disponible construit et publie l'.ipa (les Mac ARM de GitHub sont souvent saturés)
+    # Mac Intel : les Mac ARM de GitHub sont souvent saturés (tâches jamais démarrées)
     strategy:
-      fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-13, macos-15]
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
