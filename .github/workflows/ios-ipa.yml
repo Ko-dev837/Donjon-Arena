@@ -14,11 +14,16 @@ permissions:
 
 concurrency:
   group: ios-ipa
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ipa:
-    runs-on: macos-latest
+    # plusieurs types de Mac : le premier disponible construit et publie l'.ipa (les Mac ARM de GitHub sont souvent saturés)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-13, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +82,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DonjonArena-ipa
+          name: DonjonArena-ipa-${{ matrix.os }}
           path: DonjonArena.ipa
 
       - name: Publier sur la page Releases
